@@ -1,0 +1,27 @@
+{
+  "name": "PATCH /capture",
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/capture",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.token",
+          "matches": ".+"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "payment-api/capture-payment-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

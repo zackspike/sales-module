@@ -1,0 +1,14 @@
+{
+  "name": "PATCH /capture (simulated: no answer in time)",
+  "priority": 1,
+  "scenarioName": "payment-capture",
+  "requiredScenarioState": "Timeout",
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/capture"
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 15000
+  }
+}
