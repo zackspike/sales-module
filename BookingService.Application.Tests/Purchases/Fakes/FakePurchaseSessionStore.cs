@@ -9,11 +9,20 @@ public sealed class FakePurchaseSessionStore(params PurchaseSession[] sessions) 
 
     public int SaveCalls { get; private set; }
 
+    /// <summary>The next save fails as if another writer had changed the session since it was read.</summary>
+    public bool NextSaveConflicts { get; set; }
+
     public IReadOnlyDictionary<Guid, PurchaseSession> Sessions => _sessions;
 
     public Task SaveAsync(PurchaseSession purchase, CancellationToken cancellationToken)
     {
         SaveCalls++;
+        if (NextSaveConflicts)
+        {
+            NextSaveConflicts = false;
+            throw new PurchaseSessionConcurrencyException(purchase.Id);
+        }
+
         _sessions[purchase.Id] = purchase;
         return Task.CompletedTask;
     }

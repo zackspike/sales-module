@@ -26,7 +26,13 @@ public enum HoldSeatStatus
     HeldByAnotherPurchase,
 
     /// <summary>The purchase already holds as many seats as it may (HTTP 409, SEAT_LIMIT_REACHED).</summary>
-    SeatLimitReached
+    SeatLimitReached,
+
+    /// <summary>
+    /// Another request of the same purchase changed its session meanwhile; nothing was held and retrying
+    /// is safe (HTTP 409, SESSION_CONFLICT).
+    /// </summary>
+    SessionConflict
 }
 
 /// <summary>

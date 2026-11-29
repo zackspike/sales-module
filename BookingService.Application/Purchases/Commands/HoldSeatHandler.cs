@@ -117,7 +117,17 @@ public sealed class HoldSeatHandler
             return await DropHeldSeatAsync(purchase, command.EventSeatId, status, cancellationToken);
         }
 
-        await _sessions.SaveAsync(purchase, cancellationToken);
+        try
+        {
+            await _sessions.SaveAsync(purchase, cancellationToken);
+        }
+        catch (PurchaseSessionConcurrencyException)
+        {
+            // The stored session does not have the seat, so its lock must not stay behind either: it would
+            // keep the seat out of sale, outside the session, until the session expires.
+            await _eventSeatLocks.ReleaseAsync(command.EventSeatId, holder, cancellationToken);
+            return HoldSeatResult.Failed(HoldSeatStatus.SessionConflict);
+        }
 
         return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, purchase.ExpiresAtUtc));
     }

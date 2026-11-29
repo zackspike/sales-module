@@ -22,6 +22,7 @@ public interface IPurchaseSessionStore
     /// past its seat limit.
     /// </para>
     /// </summary>
+    /// <exception cref="PurchaseSessionConcurrencyException">The session changed since it was read.</exception>
     Task SaveAsync(PurchaseSession purchase, CancellationToken cancellationToken);
 
     /// <summary>
