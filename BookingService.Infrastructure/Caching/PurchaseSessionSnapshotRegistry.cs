@@ -10,22 +10,10 @@ namespace BookingService.Infrastructure.Caching;
 internal sealed class PurchaseSessionSnapshotRegistry
 {
     private readonly ConditionalWeakTable<PurchaseSession, byte[]> _expectedValues = new();
-    private readonly object _gate = new();
 
-    public byte[]? ExpectedValueOf(PurchaseSession purchase)
-    {
-        lock (_gate)
-        {
-            return _expectedValues.TryGetValue(purchase, out var value) ? value : null;
-        }
-    }
+    public byte[]? ExpectedValueOf(PurchaseSession purchase) =>
+        _expectedValues.TryGetValue(purchase, out var value) ? value : null;
 
-    public void Remember(PurchaseSession purchase, byte[] value)
-    {
-        lock (_gate)
-        {
-            _expectedValues.Remove(purchase);
-            _expectedValues.Add(purchase, value);
-        }
-    }
+    public void Remember(PurchaseSession purchase, byte[] value) =>
+        _expectedValues.AddOrUpdate(purchase, value);
 }

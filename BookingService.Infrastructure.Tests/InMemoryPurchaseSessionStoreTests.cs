@@ -5,8 +5,21 @@ namespace BookingService.Infrastructure.Tests;
 
 public class InMemoryPurchaseSessionStoreTests
 {
-    private static PurchaseSession NewSession(TimeSpan duration) =>
-        PurchaseSession.Start(Guid.NewGuid(), "Jane Doe", "jane.doe@example.com", DateTime.UtcNow, duration);
+    private readonly ManualClock _clock = new();
+    private readonly InMemoryPurchaseSessionStore _store;
+
+    public InMemoryPurchaseSessionStoreTests()
+    {
+        _store = new InMemoryPurchaseSessionStore(_clock);
+    }
+
+    private PurchaseSession NewSession(TimeSpan duration) =>
+        PurchaseSession.Start(
+            Guid.NewGuid(),
+            "Jane Doe",
+            "jane.doe@example.com",
+            _clock.GetUtcNow().UtcDateTime,
+            duration);
 
     private static async Task<bool> TrySaveAsync(InMemoryPurchaseSessionStore store, PurchaseSession purchase)
     {
@@ -24,15 +37,14 @@ public class InMemoryPurchaseSessionStoreTests
     [Fact]
     public async Task Session_round_trips_and_expires()
     {
-        var store = new InMemoryPurchaseSessionStore();
-        var purchase = NewSession(TimeSpan.FromSeconds(3));
+        var purchase = NewSession(TimeSpan.FromMinutes(1));
         var seat = Guid.NewGuid();
-        purchase.Hold(purchase.EventId, seat, 3, DateTime.UtcNow);
+        purchase.Hold(purchase.EventId, seat, 3, _clock.GetUtcNow().UtcDateTime);
         purchase.SetPaymentToken("pay_tok_test");
 
-        await store.SaveAsync(purchase, CancellationToken.None);
+        await _store.SaveAsync(purchase, CancellationToken.None);
 
-        var loaded = await store.GetAsync(purchase.Id, CancellationToken.None);
+        var loaded = await _store.GetAsync(purchase.Id, CancellationToken.None);
         Assert.NotNull(loaded);
         Assert.Equal(purchase.Id, loaded.Id);
         Assert.Equal(purchase.EventId, loaded.EventId);
@@ -42,35 +54,44 @@ public class InMemoryPurchaseSessionStoreTests
         Assert.Equal([seat], loaded.HeldEventSeatIds);
         Assert.Equal("pay_tok_test", loaded.PaymentToken);
 
-        await Task.Delay(TimeSpan.FromSeconds(3.5));
-        Assert.Null(await store.GetAsync(purchase.Id, CancellationToken.None));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Null(await _store.GetAsync(purchase.Id, CancellationToken.None));
     }
 
     [Fact]
     public async Task Concurrent_writes_to_one_session_conflict()
     {
-        var store = new InMemoryPurchaseSessionStore();
         var purchase = NewSession(TimeSpan.FromMinutes(1));
 
-        await store.SaveAsync(purchase, CancellationToken.None);
+        await _store.SaveAsync(purchase, CancellationToken.None);
 
-        var first = await store.GetAsync(purchase.Id, CancellationToken.None);
-        var second = await store.GetAsync(purchase.Id, CancellationToken.None);
+        var first = await _store.GetAsync(purchase.Id, CancellationToken.None);
+        var second = await _store.GetAsync(purchase.Id, CancellationToken.None);
         Assert.NotNull(first);
         Assert.NotNull(second);
 
-        first.Hold(first.EventId, Guid.NewGuid(), 3, DateTime.UtcNow);
-        second.Hold(second.EventId, Guid.NewGuid(), 3, DateTime.UtcNow);
+        first.Hold(first.EventId, Guid.NewGuid(), 3, _clock.GetUtcNow().UtcDateTime);
+        second.Hold(second.EventId, Guid.NewGuid(), 3, _clock.GetUtcNow().UtcDateTime);
 
         var results = await Task.WhenAll(
-            TrySaveAsync(store, first),
-            TrySaveAsync(store, second));
+            TrySaveAsync(_store, first),
+            TrySaveAsync(_store, second));
 
         Assert.Single(results, saved => saved);
         Assert.Single(results, saved => !saved);
 
-        var stored = await store.GetAsync(purchase.Id, CancellationToken.None);
+        var stored = await _store.GetAsync(purchase.Id, CancellationToken.None);
         Assert.NotNull(stored);
         Assert.Single(stored.HeldEventSeatIds);
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 }

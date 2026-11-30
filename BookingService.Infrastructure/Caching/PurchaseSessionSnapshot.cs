@@ -39,36 +39,41 @@ internal static class PurchaseSessionSnapshot
     }
 
     /// <summary>
-    /// Returns null for a value that is not a session at all. A value that is JSON but cannot be
-    /// rebuilt throws <see cref="InvalidOperationException"/>: that is a server-side shape mismatch,
-    /// not an expired session.
+    /// Returns null when <paramref name="value"/> is not JSON at all (or is JSON <c>null</c>), so the
+    /// caller can treat it as a session that never existed. Any other JSON that cannot be rebuilt,
+    /// including one whose property types do not match, throws <see cref="InvalidOperationException"/>:
+    /// that is a server-side shape mismatch, not an expired session.
     /// </summary>
     public static PurchaseSession? Deserialize(byte[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        PurchaseSessionData? data;
+        JsonDocument document;
         try
         {
-            data = JsonSerializer.Deserialize<PurchaseSessionData>(value);
+            document = JsonDocument.Parse(value);
         }
         catch (JsonException)
         {
             return null;
         }
 
-        if (data is null)
+        using (document)
         {
-            return null;
-        }
+            if (document.RootElement.ValueKind == JsonValueKind.Null)
+            {
+                return null;
+            }
 
-        try
-        {
-            return Restore(data);
-        }
-        catch (Exception exception)
-        {
-            throw new InvalidOperationException("The stored purchase session could not be rebuilt.", exception);
+            try
+            {
+                var data = document.RootElement.Deserialize<PurchaseSessionData>();
+                return data is null ? null : Restore(data);
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException("The stored purchase session could not be rebuilt.", exception);
+            }
         }
     }
 
