@@ -18,7 +18,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "BookingService API (Sap-atitos)",
         Version = "v1",
-        Description = "Backend API responsible for ticket purchasing, idempotency handling, and issuance (MVP-02)."
+        Description = "Backend API responsible for purchase sessions, seat holds, payment and ticket issuance."
     });
 
     var apiXml = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
@@ -47,7 +47,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// The booking_buyer cookie only crosses origins with credentials, which need explicit origins
+// By default a binding failure (malformed JSON, bad header) only throws in Development; elsewhere it answers
+// an empty 400 before reaching GlobalExceptionMiddleware. Throwing always keeps the common error format.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+
+// The purchaseId cookie only crosses origins with credentials, which need explicit origins
 // (Cors:AllowedOrigins). Without them, any origin may call the API but the cookie works only same-origin.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
@@ -113,5 +117,6 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
     .Produces(StatusCodes.Status200OK);
 
 app.MapTicketEndpoints();
+app.MapPurchaseEndpoints();
 
 app.Run();
