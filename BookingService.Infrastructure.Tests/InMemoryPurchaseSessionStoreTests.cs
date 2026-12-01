@@ -1,3 +1,4 @@
+using BookingService.Application.Abstractions;
 using BookingService.Domain.Purchases;
 using BookingService.Infrastructure.Caching;
 
