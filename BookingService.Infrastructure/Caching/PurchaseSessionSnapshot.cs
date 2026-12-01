@@ -67,8 +67,8 @@ internal static class PurchaseSessionSnapshot
 
             try
             {
-                var data = document.RootElement.Deserialize<PurchaseSessionData>();
-                return data is null ? null : Restore(data);
+                // The root is not JSON null here, so Deserialize returns an instance or throws.
+                return Restore(document.RootElement.Deserialize<PurchaseSessionData>()!);
             }
             catch (Exception exception)
             {
