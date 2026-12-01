@@ -203,18 +203,18 @@ for the business model and use cases.
 - **`InvalidOperationException` is a 500, not a 400:** it signals a server-side
   inconsistency (e.g. an event seat whose venue seat is missing from the catalog),
   not a client error. Only `ArgumentException` maps to 400.
-- **Buyer identity is `{buyerToken}:{email}`, not the email alone:** knowing a buyer's
-  email must not be enough to release, take over or buy their reservation. The token
-  is a server-issued random secret (64 hex chars, CSPRNG) kept only in the
-  `booking_buyer` cookie (HttpOnly, Secure, SameSite=Strict, Path=/events); a cookie
-  with any other format is ignored and a new token is issued. Cross-origin fronts need
+- **The purchase is identified only by the `purchaseId` cookie:** `POST /purchase` issues
+  it (HttpOnly, Secure, SameSite=Strict, Path=/) and it expires with the session. No
+  endpoint takes `purchaseId` in the route or body, so holding, releasing and paying
+  always act on the caller's own purchase. A missing or malformed cookie is an expired
+  session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
   `Cors:AllowedOrigins` (credentialed CORS); without it the cookie only works same-origin.
 - **Data ownership:** `Event` belongs to EventService and `VenueSeat`/`SeatZone` to
   VenueService. BookingService only reads them through `IEventCatalog` and
   `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
-  → Api. The Api keeps the MVP-02 routes (`ticketId` in the route is the event seat
-  id) until it is migrated; do not migrate it as a side effect of other work.
+  → Api. The seat routes keep the MVP-02 name `ticketId` for the event seat id;
+  renaming it changes the contract.
 - **Open — EventService/VenueService integration:** PostgreSQL keeps a local `events`
   table (FK from `event_seats.EventId`) but no `VenueSeat` table (`VenueSeatId` and
   `ZoneId` are plain ids). This asymmetry is not a decision. Options:
