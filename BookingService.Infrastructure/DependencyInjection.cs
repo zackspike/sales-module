@@ -5,12 +5,15 @@ using BookingService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 
 namespace BookingService.Infrastructure;
 
 public static class DependencyInjection
 {
+    private const int MaxTopicNameLength = 249;
+
     /// <summary>
     /// Registers infrastructure services. If a PostgreSQL connection string ("DefaultConnection")
     /// is configured, it registers EF Core with Postgres repositories. Otherwise, it falls back
@@ -81,9 +84,12 @@ public static class DependencyInjection
     /// Without it nothing is published and the <c>ticketSold</c> messages wait in the outbox table.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <c>Outbox:PollInterval</c>, <c>Outbox:BatchSize</c> or <c>Outbox:PublishTimeout</c> is not positive.
+    /// <c>Outbox:PollInterval</c>, <c>Outbox:BatchSize</c> or <c>Outbox:PublishTimeout</c> is not positive, or
+    /// <c>Outbox:PublishTimeout</c> does not fit in Kafka's milliseconds.
     /// </exception>
-    /// <exception cref="ArgumentException"><c>Kafka:TopicPrefix</c> has characters Kafka does not allow in topic names.</exception>
+    /// <exception cref="ArgumentException">
+    /// <c>Kafka:TopicPrefix</c> has characters Kafka does not allow in topic names, or makes them too long.
+    /// </exception>
     private static void AddOutboxRelay(IServiceCollection services, IConfiguration configuration)
     {
         var kafkaBootstrapServers = configuration.GetConnectionString("Kafka");
@@ -96,6 +102,9 @@ public static class DependencyInjection
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(outbox.PollInterval, TimeSpan.Zero, "Outbox:PollInterval");
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outbox.BatchSize, "Outbox:BatchSize");
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(outbox.PublishTimeout, TimeSpan.Zero, "Outbox:PublishTimeout");
+        // Kafka takes the timeout in whole milliseconds as an int.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            outbox.PublishTimeout, TimeSpan.FromMilliseconds(int.MaxValue), "Outbox:PublishTimeout");
         services.AddSingleton(outbox);
 
         var kafka = configuration.GetSection("Kafka").Get<KafkaOptions>() ?? new KafkaOptions();
@@ -106,8 +115,18 @@ public static class DependencyInjection
                 "Kafka:TopicPrefix");
         }
 
-        services.AddSingleton<IOutboxPublisher>(_ =>
-            new KafkaOutboxPublisher(kafkaBootstrapServers, kafka, outbox.PublishTimeout));
+        if (kafka.TopicPrefix.Length + PostgresTicketSoldOutbox.TicketSoldType.Length > MaxTopicNameLength)
+        {
+            throw new ArgumentException(
+                $"Kafka:TopicPrefix makes topic names longer than the {MaxTopicNameLength} characters Kafka allows.",
+                "Kafka:TopicPrefix");
+        }
+
+        services.AddSingleton<IOutboxPublisher>(sp => new KafkaOutboxPublisher(
+            kafkaBootstrapServers,
+            kafka,
+            outbox.PublishTimeout,
+            sp.GetRequiredService<ILogger<KafkaOutboxPublisher>>()));
         services.AddHostedService<OutboxRelay>();
     }
 }

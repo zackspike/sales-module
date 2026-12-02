@@ -113,6 +113,36 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
     }
 
     [Fact]
+    public async Task Two_relays_running_together_keep_the_order_of_each_key()
+    {
+        await AddMessagesAsync(50);
+        var order = (await PendingOrPublishedAsync())
+            .OrderBy(m => m.OccurredAtUtc)
+            .Select(m => m.Id.ToString())
+            .ToList();
+        using var first = Publisher();
+        using var second = Publisher();
+        var options = new OutboxOptions { BatchSize = 7, PublishTimeout = TimeSpan.FromSeconds(10) };
+        var relays = new[] { Relay(first, options), Relay(second, options) };
+
+        int published;
+        do
+        {
+            var counts = await Task.WhenAll(relays.Select(r => r.RelayPendingAsync(CancellationToken.None)));
+            published = counts.Sum();
+        }
+        while (published > 0);
+
+        var delivered = await _kafka.ConsumeAsync(Topic, expected: 50);
+        Assert.Equal(50, delivered.Count);
+        foreach (var key in delivered.GroupBy(d => d.Message.Key))
+        {
+            var ids = key.OrderBy(d => d.Offset.Value).Select(d => KafkaFixture.Header(d, "messageId")).ToList();
+            Assert.Equal(ids.OrderBy(order.IndexOf), ids);
+        }
+    }
+
+    [Fact]
     public async Task Messages_published_before_any_consumer_are_read_later()
     {
         await AddMessagesAsync(3);
@@ -126,7 +156,8 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
         Assert.Equal(3, (await ConsumeAsync(expected: 3)).Count);
     }
 
-    private KafkaOutboxPublisher Publisher() => new(_kafka.BootstrapServers, _topics, TimeSpan.FromSeconds(10));
+    private KafkaOutboxPublisher Publisher() =>
+        new(_kafka.BootstrapServers, _topics, TimeSpan.FromSeconds(10), NullLogger<KafkaOutboxPublisher>.Instance);
 
     private OutboxRelay Relay(IOutboxPublisher publisher, OutboxOptions? options = null)
     {

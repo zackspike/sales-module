@@ -43,8 +43,10 @@ Kafka integration tests start their own Testcontainers broker. The outbox relay 
 `ConnectionStrings__Kafka` (the bootstrap servers, e.g. `localhost:9092`; in production the broker's
 `bootstrapServers` output) is set along with PostgreSQL; it publishes each message to the topic
 `Kafka:TopicPrefix` + type (default `booking.ticketSold`), keyed by event id so the sales of one event stay in
-order. A message counts as published once the broker confirms it (`acks=all`); consumers that subscribe later still
-read it from the topic.
+order (in commit order, which can differ from `soldAt`). With several instances only the one holding a PostgreSQL
+advisory lock publishes in each cycle, so that order holds. A message counts as published once the broker confirms
+it (`acks=all`); consumers that subscribe later still read it from the topic. The Kafka timestamp is the publication
+time, not `occurredAt`, so a late backlog is not removed early by topic retention.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats.
 

@@ -60,7 +60,9 @@ public class InfrastructureRegistrationTests
     [InlineData("Outbox:PollInterval", "-00:00:01")]
     [InlineData("Outbox:BatchSize", "0")]
     [InlineData("Outbox:PublishTimeout", "00:00:00")]
+    [InlineData("Outbox:PublishTimeout", "30.00:00:00")]
     [InlineData("Kafka:TopicPrefix", "booking events.")]
+    [InlineData("Kafka:TopicPrefix", "booking.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.")]
     public void Invalid_relay_options_fail_at_startup(string key, string value)
     {
         var exception = Assert.ThrowsAny<ArgumentException>(() => Register(new()
@@ -77,6 +79,7 @@ public class InfrastructureRegistrationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddInfrastructure(configuration);
         return services;
     }

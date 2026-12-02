@@ -1,5 +1,6 @@
 using System.Text;
 using Confluent.Kafka;
+using Microsoft.Extensions.Logging;
 
 namespace BookingService.Infrastructure.Messaging;
 
@@ -9,52 +10,115 @@ namespace BookingService.Infrastructure.Messaging;
 /// only once every in-sync replica stored the message (<c>acks=all</c>); the topic keeps it for consumers that
 /// subscribe later.
 /// <para>
-/// One producer is shared; it reconnects by itself. A message the broker does not confirm within the publish
-/// timeout fails instead of being delivered late, after the relay has already moved on.
+/// The Kafka timestamp is the publication time, not <see cref="OutboxMessage.OccurredAtUtc"/> (that one travels in
+/// the envelope): topic retention counts from the timestamp, so a backlog published days late must not be deleted
+/// right away.
+/// </para>
+/// <para>
+/// One producer is shared; it reconnects by itself, and it is replaced when librdkafka reports a fatal error,
+/// which no producer recovers from. librdkafka gives up on a message slightly before the publish timeout, so the
+/// relay gets librdkafka's verdict instead of abandoning a message that may still be delivered (it would then be
+/// published twice; consumers deduplicate by <c>messageId</c>).
 /// </para>
 /// </summary>
 public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
 {
     public const string ClientId = "booking-service-outbox-relay";
 
-    private readonly IProducer<string?, byte[]> _producer;
+    private readonly string _bootstrapServers;
     private readonly KafkaOptions _options;
+    private readonly int _messageTimeoutMs;
+    private readonly ILogger<KafkaOutboxPublisher> _logger;
+    private readonly Lock _gate = new();
+    private IProducer<string?, byte[]> _producer;
 
-    public KafkaOutboxPublisher(string bootstrapServers, KafkaOptions options, TimeSpan publishTimeout)
+    public KafkaOutboxPublisher(
+        string bootstrapServers,
+        KafkaOptions options,
+        TimeSpan publishTimeout,
+        ILogger<KafkaOutboxPublisher> logger)
     {
-        var timeoutMs = (int)Math.Ceiling(publishTimeout.TotalMilliseconds);
-        _producer = new ProducerBuilder<string?, byte[]>(new ProducerConfig
-        {
-            BootstrapServers = bootstrapServers,
-            ClientId = ClientId,
-            Acks = Acks.All,
-            // A retried send is not written twice, and the order of one key is kept.
-            EnableIdempotence = true,
-            MessageTimeoutMs = timeoutMs,
-            RequestTimeoutMs = Math.Min(timeoutMs, 30_000)
-        }).Build();
+        _bootstrapServers = bootstrapServers;
         _options = options;
+        _logger = logger;
+
+        var timeoutMs = (int)Math.Ceiling(publishTimeout.TotalMilliseconds);
+        _messageTimeoutMs = Math.Max(1, timeoutMs - Math.Max(1, timeoutMs / 10));
+        _producer = CreateProducer();
     }
 
     /// <exception cref="ProduceException{TKey, TValue}">The broker did not confirm the message.</exception>
     public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
-        await _producer.ProduceAsync(
-            _options.TopicPrefix + message.Type,
-            new Message<string?, byte[]>
-            {
-                Key = message.PartitionKey,
-                Value = OutboxEnvelope.Serialize(message),
-                Timestamp = new Timestamp(DateTime.SpecifyKind(message.OccurredAtUtc, DateTimeKind.Utc)),
-                Headers = new Headers
+        var producer = Volatile.Read(ref _producer);
+        try
+        {
+            await producer.ProduceAsync(
+                _options.TopicPrefix + message.Type,
+                new Message<string?, byte[]>
                 {
-                    { "messageId", Encoding.UTF8.GetBytes(message.Id.ToString()) },
-                    { "type", Encoding.UTF8.GetBytes(message.Type) },
-                    { "content-type", "application/json"u8.ToArray() }
-                }
-            },
-            cancellationToken);
+                    Key = message.PartitionKey,
+                    Value = OutboxEnvelope.Serialize(message),
+                    Headers = new Headers
+                    {
+                        { "messageId", Encoding.UTF8.GetBytes(message.Id.ToString()) },
+                        { "type", Encoding.UTF8.GetBytes(message.Type) },
+                        { "content-type", "application/json"u8.ToArray() }
+                    }
+                },
+                cancellationToken);
+        }
+        catch (KafkaException exception) when (exception.Error.IsFatal || exception.Error.Code == ErrorCode.Local_Fatal)
+        {
+            Replace(producer);
+            throw;
+        }
     }
 
-    public void Dispose() => _producer.Dispose();
+    public void Dispose() => Volatile.Read(ref _producer).Dispose();
+
+    private IProducer<string?, byte[]> CreateProducer() =>
+        new ProducerBuilder<string?, byte[]>(new ProducerConfig
+        {
+            BootstrapServers = _bootstrapServers,
+            ClientId = ClientId,
+            Acks = Acks.All,
+            // A retried send is not written twice, and the order of one key is kept.
+            EnableIdempotence = true,
+            // The relay awaits each message before the next one: waiting to batch would only add latency.
+            LingerMs = 0,
+            MessageTimeoutMs = _messageTimeoutMs,
+            RequestTimeoutMs = Math.Min(_messageTimeoutMs, 30_000)
+        })
+            .SetLogHandler((_, log) => _logger.Log(
+                (LogLevel)log.LevelAs(LogLevelType.MicrosoftExtensionsLogging),
+                "librdkafka {Facility}: {Message}",
+                log.Facility,
+                log.Message))
+            .SetErrorHandler((_, error) => _logger.Log(
+                error.IsFatal ? LogLevel.Error : LogLevel.Warning,
+                "Kafka producer error {Code} (fatal: {IsFatal}): {Reason}",
+                error.Code,
+                error.IsFatal,
+                error.Reason))
+            .Build();
+
+    /// <summary>
+    /// Swaps a producer in a fatal state for a new one; the message that failed stays pending in the outbox.
+    /// </summary>
+    private void Replace(IProducer<string?, byte[]> failed)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_producer, failed))
+            {
+                return;
+            }
+
+            Volatile.Write(ref _producer, CreateProducer());
+        }
+
+        _logger.LogError("The Kafka producer hit a fatal error and was replaced.");
+        failed.Dispose();
+    }
 }

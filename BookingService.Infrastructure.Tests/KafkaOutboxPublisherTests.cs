@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BookingService.Infrastructure.Messaging;
 using Confluent.Kafka;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BookingService.Infrastructure.Tests;
 
@@ -38,13 +39,42 @@ public sealed class KafkaOutboxPublisherTests : IClassFixture<KafkaFixture>
         Assert.Equal(message.Id.ToString(), KafkaFixture.Header(delivered, "messageId"));
         Assert.Equal("ticketSold", KafkaFixture.Header(delivered, "type"));
         Assert.Equal("application/json", KafkaFixture.Header(delivered, "content-type"));
-        Assert.Equal(message.OccurredAtUtc, delivered.Message.Timestamp.UtcDateTime);
 
         var envelope = JsonDocument.Parse(delivered.Message.Value).RootElement;
         Assert.Equal(message.Id, envelope.GetProperty("messageId").GetGuid());
         Assert.Equal("ticketSold", envelope.GetProperty("type").GetString());
         Assert.Equal(message.OccurredAtUtc, envelope.GetProperty("occurredAt").GetDateTime().ToUniversalTime());
         Assert.Equal("TK-9f1c", envelope.GetProperty("data").GetProperty("ticketCode").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_published_late_gets_the_publication_time_so_retention_does_not_drop_it()
+    {
+        var (options, topic) = await TopicAsync();
+        var message = new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            Type = PostgresTicketSoldOutbox.TicketSoldType,
+            // Waited in the outbox longer than the default topic retention (7 days).
+            OccurredAtUtc = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc),
+            Payload = "{}",
+            PartitionKey = "event-1"
+        };
+
+        var before = DateTime.UtcNow.AddSeconds(-5);
+        using (var publisher = Publisher(options))
+        {
+            await publisher.PublishAsync(message, CancellationToken.None);
+        }
+
+        var delivered = Assert.Single(await _kafka.ConsumeAsync(topic, expected: 1));
+        Assert.True(delivered.Message.Timestamp.UtcDateTime >= before, "The timestamp must be the publication time.");
+
+        // When the sale happened still travels in the envelope.
+        var envelope = JsonDocument.Parse(delivered.Message.Value).RootElement;
+        Assert.Equal(
+            message.OccurredAtUtc,
+            envelope.GetProperty("occurredAt").GetDateTime().ToUniversalTime());
     }
 
     [Fact]
@@ -82,7 +112,8 @@ public sealed class KafkaOutboxPublisherTests : IClassFixture<KafkaFixture>
     [Fact]
     public async Task An_unreachable_broker_fails_the_publication()
     {
-        using var publisher = new KafkaOutboxPublisher("127.0.0.1:1", new KafkaOptions(), TimeSpan.FromSeconds(2));
+        using var publisher = new KafkaOutboxPublisher(
+            "127.0.0.1:1", new KafkaOptions(), TimeSpan.FromSeconds(2), NullLogger<KafkaOutboxPublisher>.Instance);
 
         await Assert.ThrowsAsync<ProduceException<string?, byte[]>>(() =>
             publisher.PublishAsync(Message(partitionKey: null), CancellationToken.None));
@@ -114,7 +145,7 @@ public sealed class KafkaOutboxPublisherTests : IClassFixture<KafkaFixture>
     };
 
     private KafkaOutboxPublisher Publisher(KafkaOptions options) =>
-        new(_kafka.BootstrapServers, options, PublishTimeout);
+        new(_kafka.BootstrapServers, options, PublishTimeout, NullLogger<KafkaOutboxPublisher>.Instance);
 
     /// <summary>A topic of its own for each test: <c>{prefix}ticketSold</c>.</summary>
     private async Task<(KafkaOptions Options, string Topic)> TopicAsync()

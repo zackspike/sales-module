@@ -97,6 +97,31 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
+    public async Task While_another_instance_holds_the_publish_lock_nothing_is_published()
+    {
+        var id = await AddMessageAsync(DateTime.UtcNow);
+
+        // Another instance is in its publishing cycle.
+        await using (var other = new BookingDbContext(_options))
+        {
+            await using var otherTransaction = await other.Database.BeginTransactionAsync();
+            await other.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({OutboxRelay.PublishLockKey})");
+
+            var publisher = new FakePublisher();
+            Assert.Equal(0, await Relay(publisher).RelayPendingAsync(CancellationToken.None));
+            Assert.Empty(publisher.Published);
+            var message = Assert.Single(await MessagesAsync());
+            Assert.Null(message.PublishedAtUtc);
+            Assert.Equal(0, message.Attempts);
+        }
+
+        // The lock ends with the other transaction: the next cycle publishes.
+        var next = new FakePublisher();
+        Assert.Equal(1, await Relay(next).RelayPendingAsync(CancellationToken.None));
+        Assert.Equal([id], next.Published);
+    }
+
+    [Fact]
     public async Task An_empty_outbox_publishes_nothing()
     {
         var publisher = new FakePublisher();

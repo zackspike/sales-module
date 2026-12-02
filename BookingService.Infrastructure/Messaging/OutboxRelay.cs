@@ -12,13 +12,18 @@ namespace BookingService.Infrastructure.Messaging;
 /// each one once the broker confirmed it. Delivery is at least once: a message published right before a crash or
 /// a failed update is published again, and consumers deduplicate by <c>messageId</c>.
 /// <para>
-/// Pending rows are read with <c>FOR UPDATE SKIP LOCKED</c>, so several instances never publish the same batch at
-/// the same time. A publication that fails or exceeds <see cref="OutboxOptions.PublishTimeout"/> ends the cycle
+/// One instance publishes at a time: each cycle takes the transaction-level advisory lock
+/// <see cref="PublishLockKey"/>, and an instance that does not get it publishes nothing that cycle. Otherwise a second
+/// instance would skip the rows another one holds and publish later messages of the same key first, breaking the
+/// order Kafka keeps per key. Rows are still read with <c>FOR UPDATE SKIP LOCKED</c>. A publication that fails or exceeds <see cref="OutboxOptions.PublishTimeout"/> ends the cycle
 /// (the broker is likely down, and the order is kept); the message stays pending for the next one.
 /// </para>
 /// </summary>
 public sealed class OutboxRelay : BackgroundService
 {
+    /// <summary>The PostgreSQL advisory lock that the instance publishing the outbox holds during its cycle.</summary>
+    public const long PublishLockKey = 0x426F6F6B4F757462; // "BookOutb"
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOutboxPublisher _publisher;
     private readonly OutboxOptions _options;
@@ -45,6 +50,15 @@ public sealed class OutboxRelay : BackgroundService
         var dbContext = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var isPublisher = await dbContext.Database
+            .SqlQuery<bool>($"""SELECT pg_try_advisory_xact_lock({PublishLockKey}) AS "Value" """)
+            .SingleAsync(cancellationToken);
+        if (!isPublisher)
+        {
+            // Another instance is publishing; the transaction is rolled back on dispose.
+            return 0;
+        }
+
         var pending = await dbContext.OutboxMessages
             .FromSql($"""
                 SELECT * FROM outbox_messages
