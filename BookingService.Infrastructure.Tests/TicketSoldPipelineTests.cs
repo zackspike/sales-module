@@ -9,30 +9,26 @@ using BookingService.Infrastructure.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using RabbitMQ.Client;
 
 namespace BookingService.Infrastructure.Tests;
 
 /// <summary>
-/// From "Pagar" to the consumer's queue with every real piece Booking owns: handler, PostgreSQL sale and outbox,
-/// relay and RabbitMQ publisher. Requires Docker (PostgreSQL and RabbitMQ containers).
+/// From "Pagar" to the consumer's topic with every real piece Booking owns: handler, PostgreSQL sale and outbox,
+/// relay and Kafka publisher. Requires Docker (PostgreSQL and Kafka containers).
 /// </summary>
 [Collection(PostgresCollection.Name)]
-public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IAsyncLifetime
+public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyncLifetime
 {
     private readonly DbContextOptions<BookingDbContext> _options;
-    private readonly RabbitMqFixture _rabbitMq;
+    private readonly KafkaFixture _kafka;
     private readonly PostgresTestData _data;
     private readonly CopyingPurchaseSessionStore _sessions = new();
-    private readonly RabbitMqOptions _exchange = new() { Exchange = $"booking.events.{Guid.NewGuid():N}" };
-    private IConnection _connection = null!;
-    private IChannel _channel = null!;
-    private string _queue = null!;
+    private readonly KafkaOptions _topics = new() { TopicPrefix = $"booking.{Guid.NewGuid():N}." };
 
-    public TicketSoldPipelineTests(PostgresFixture postgres, RabbitMqFixture rabbitMq)
+    public TicketSoldPipelineTests(PostgresFixture postgres, KafkaFixture kafka)
     {
         _options = postgres.Options;
-        _rabbitMq = rabbitMq;
+        _kafka = kafka;
         _data = new PostgresTestData(_options);
 
         // The relay reads every pending row, so each test starts from an empty outbox.
@@ -40,37 +36,34 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
         db.OutboxMessages.ExecuteDelete();
     }
 
-    public async Task InitializeAsync()
-    {
-        _connection = await new ConnectionFactory { Uri = new Uri(_rabbitMq.ConnectionString) }.CreateConnectionAsync();
-        _channel = await _connection.CreateChannelAsync();
-        await _channel.ExchangeDeclareAsync(_exchange.Exchange, ExchangeType.Topic, durable: true, autoDelete: false);
-        _queue = (await _channel.QueueDeclareAsync()).QueueName;
-    }
+    private string Topic => _topics.TopicPrefix + PostgresTicketSoldOutbox.TicketSoldType;
 
-    public async Task DisposeAsync()
+    public Task InitializeAsync() => _kafka.CreateTopicAsync(Topic);
+
+    public Task DisposeAsync()
     {
-        await _channel.DisposeAsync();
-        await _connection.DisposeAsync();
         _data.Dispose();
+        return Task.CompletedTask;
     }
 
     [Fact]
-    public async Task A_paid_purchase_reaches_the_queue_once_per_ticket_with_the_ticket_data()
+    public async Task A_paid_purchase_reaches_the_topic_once_per_ticket_with_the_ticket_data()
     {
-        await BindAsync();
         var (eventId, seats) = _data.SeedEvent(3);
         var purchase = await SessionAsync(eventId, seats);
         var result = await PayAsync(purchase.Id, PaymentCallStatus.Succeeded);
         Assert.Equal(ConfirmPurchaseStatus.Purchased, result.Status);
 
-        await using var publisher = Publisher();
+        using var publisher = Publisher();
         Assert.Equal(3, await Relay(publisher).RelayPendingAsync(CancellationToken.None));
 
-        var delivered = await DrainAsync();
+        var delivered = await ConsumeAsync(expected: 3);
         Assert.Equal(3, delivered.Count);
         var outboxIds = (await PendingOrPublishedAsync()).Select(m => m.Id.ToString()).Order();
         Assert.Equal(outboxIds, delivered.Select(d => d.MessageId).Order());
+
+        // Keyed by event: the sales of one event share a partition and keep their order.
+        Assert.All(delivered, d => Assert.Equal(eventId.ToString(), d.Key));
 
         foreach (var ticket in result.Purchase!.Tickets)
         {
@@ -87,23 +80,21 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
     [Fact]
     public async Task A_failed_capture_publishes_nothing()
     {
-        await BindAsync();
         var (eventId, seats) = _data.SeedEvent(2);
         var purchase = await SessionAsync(eventId, seats);
         Assert.Equal(ConfirmPurchaseStatus.PaymentUnavailable, (await PayAsync(purchase.Id, PaymentCallStatus.Unavailable)).Status);
 
-        await using var publisher = Publisher();
+        using var publisher = Publisher();
         Assert.Equal(0, await Relay(publisher).RelayPendingAsync(CancellationToken.None));
-        Assert.Empty(await DrainAsync());
+        Assert.Empty(await ConsumeAsync(expected: 0));
     }
 
     [Fact]
     public async Task Two_relays_running_together_deliver_every_message_exactly_once()
     {
-        await BindAsync();
         await AddMessagesAsync(50);
-        await using var first = Publisher();
-        await using var second = Publisher();
+        using var first = Publisher();
+        using var second = Publisher();
         var options = new OutboxOptions { BatchSize = 7 };
         var relays = new[] { Relay(first, options), Relay(second, options) };
 
@@ -115,33 +106,27 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
         }
         while (published > 0);
 
-        var delivered = await DrainAsync();
+        var delivered = await ConsumeAsync(expected: 50);
         Assert.Equal(50, delivered.Count);
         Assert.Equal(50, delivered.Select(d => d.MessageId).Distinct().Count());
         Assert.All(await PendingOrPublishedAsync(), m => Assert.NotNull(m.PublishedAtUtc));
     }
 
     [Fact]
-    public async Task Messages_wait_until_a_consumer_binds_its_queue()
+    public async Task Messages_published_before_any_consumer_are_read_later()
     {
         await AddMessagesAsync(3);
-        await using var publisher = Publisher();
-        var relay = Relay(publisher);
+        using (var publisher = Publisher())
+        {
+            // Nobody reads the topic yet: Kafka keeps the messages, so the relay marks them published.
+            Assert.Equal(3, await Relay(publisher).RelayPendingAsync(CancellationToken.None));
+        }
 
-        Assert.Equal(0, await relay.RelayPendingAsync(CancellationToken.None));
-        var waiting = await PendingOrPublishedAsync();
-        Assert.All(waiting, m => Assert.Null(m.PublishedAtUtc));
-        Assert.Contains("NO_ROUTE", waiting.Single(m => m.Attempts == 1).LastError);
-
-        await BindAsync();
-        Assert.Equal(3, await relay.RelayPendingAsync(CancellationToken.None));
-        Assert.Equal(3, (await DrainAsync()).Count);
+        Assert.All(await PendingOrPublishedAsync(), m => Assert.NotNull(m.PublishedAtUtc));
+        Assert.Equal(3, (await ConsumeAsync(expected: 3)).Count);
     }
 
-    private Task BindAsync() =>
-        _channel.QueueBindAsync(_queue, _exchange.Exchange, PostgresTicketSoldOutbox.TicketSoldType);
-
-    private RabbitMqOutboxPublisher Publisher() => new(_rabbitMq.ConnectionString, _exchange);
+    private KafkaOutboxPublisher Publisher() => new(_kafka.BootstrapServers, _topics, TimeSpan.FromSeconds(10));
 
     private OutboxRelay Relay(IOutboxPublisher publisher, OutboxOptions? options = null)
     {
@@ -152,7 +137,7 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
         return new OutboxRelay(
             services.GetRequiredService<IServiceScopeFactory>(),
             publisher,
-            options ?? new OutboxOptions(),
+            options ?? new OutboxOptions { PublishTimeout = TimeSpan.FromSeconds(10) },
             NullLogger<OutboxRelay>.Instance);
     }
 
@@ -191,7 +176,8 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
                 Id = Guid.NewGuid(),
                 Type = PostgresTicketSoldOutbox.TicketSoldType,
                 OccurredAtUtc = start.AddMilliseconds(i),
-                Payload = $$"""{"ticketCode":"TK-{{i}}"}"""
+                Payload = $$"""{"ticketCode":"TK-{{i}}"}""",
+                PartitionKey = $"event-{i % 5}"
             });
         }
 
@@ -204,14 +190,15 @@ public sealed class TicketSoldPipelineTests : IClassFixture<RabbitMqFixture>, IA
         return await db.OutboxMessages.AsNoTracking().ToListAsync();
     }
 
-    private async Task<List<(string MessageId, JsonElement Data)>> DrainAsync()
+    private async Task<List<(string MessageId, string? Key, JsonElement Data)>> ConsumeAsync(int expected)
     {
-        var delivered = new List<(string, JsonElement)>();
-        while (await _channel.BasicGetAsync(_queue, autoAck: true) is { } message)
+        var delivered = new List<(string, string?, JsonElement)>();
+        foreach (var result in await _kafka.ConsumeAsync(Topic, expected))
         {
-            var envelope = JsonDocument.Parse(message.Body).RootElement;
-            Assert.Equal(message.BasicProperties.MessageId, envelope.GetProperty("messageId").GetString());
-            delivered.Add((message.BasicProperties.MessageId!, envelope.GetProperty("data").Clone()));
+            var messageId = KafkaFixture.Header(result, "messageId");
+            var envelope = JsonDocument.Parse(result.Message.Value).RootElement;
+            Assert.Equal(messageId, envelope.GetProperty("messageId").GetString());
+            delivered.Add((messageId, result.Message.Key, envelope.GetProperty("data").Clone()));
         }
 
         return delivered;

@@ -18,7 +18,7 @@ public static class DependencyInjection
     /// Likewise, a Redis connection string ("Redis") enables the Redis seat locks, idempotency store
     /// and event seats cache; without it, seat locks are kept in memory and nothing is cached.
     /// With PostgreSQL, the purchase sale repository and the <c>ticketSold</c> outbox are registered too, and a
-    /// RabbitMQ connection string ("RabbitMq") adds the relay that publishes the outbox.
+    /// Kafka connection string ("Kafka", the bootstrap servers) adds the relay that publishes the outbox.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -77,16 +77,17 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Registers the relay that publishes the outbox to RabbitMQ when <c>ConnectionStrings:RabbitMq</c> is set.
+    /// Registers the relay that publishes the outbox to Kafka when <c>ConnectionStrings:Kafka</c> is set.
     /// Without it nothing is published and the <c>ticketSold</c> messages wait in the outbox table.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <c>Outbox:PollInterval</c>, <c>Outbox:BatchSize</c> or <c>Outbox:PublishTimeout</c> is not positive.
     /// </exception>
+    /// <exception cref="ArgumentException"><c>Kafka:TopicPrefix</c> has characters Kafka does not allow in topic names.</exception>
     private static void AddOutboxRelay(IServiceCollection services, IConfiguration configuration)
     {
-        var rabbitMqConnectionString = configuration.GetConnectionString("RabbitMq");
-        if (string.IsNullOrWhiteSpace(rabbitMqConnectionString))
+        var kafkaBootstrapServers = configuration.GetConnectionString("Kafka");
+        if (string.IsNullOrWhiteSpace(kafkaBootstrapServers))
         {
             return;
         }
@@ -97,10 +98,16 @@ public static class DependencyInjection
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(outbox.PublishTimeout, TimeSpan.Zero, "Outbox:PublishTimeout");
         services.AddSingleton(outbox);
 
-        var rabbitMq = configuration.GetSection("RabbitMq").Get<RabbitMqOptions>() ?? new RabbitMqOptions();
-        ArgumentException.ThrowIfNullOrWhiteSpace(rabbitMq.Exchange, "RabbitMq:Exchange");
+        var kafka = configuration.GetSection("Kafka").Get<KafkaOptions>() ?? new KafkaOptions();
+        if (!kafka.TopicPrefix.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+        {
+            throw new ArgumentException(
+                "Kafka:TopicPrefix may only contain ASCII letters, digits, '.', '_' and '-'.",
+                "Kafka:TopicPrefix");
+        }
 
-        services.AddSingleton<IOutboxPublisher>(_ => new RabbitMqOutboxPublisher(rabbitMqConnectionString, rabbitMq));
+        services.AddSingleton<IOutboxPublisher>(_ =>
+            new KafkaOutboxPublisher(kafkaBootstrapServers, kafka, outbox.PublishTimeout));
         services.AddHostedService<OutboxRelay>();
     }
 }
