@@ -28,6 +28,9 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
             .IsRequired()
             .HasColumnType("jsonb");
 
+        builder.Property(m => m.PartitionKey)
+            .HasMaxLength(100);
+
         builder.Property(m => m.LastError)
             .HasMaxLength(MaxLastErrorLength);
 

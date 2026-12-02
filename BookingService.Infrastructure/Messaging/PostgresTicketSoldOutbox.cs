@@ -39,6 +39,8 @@ public sealed class PostgresTicketSoldOutbox : ITicketSoldOutbox
                 Id = Guid.NewGuid(),
                 Type = TicketSoldType,
                 OccurredAtUtc = soldAtUtc,
+                // The sales of one event reach consumers in order.
+                PartitionKey = message.EventId.ToString(),
                 Payload = JsonSerializer.Serialize(
                     new TicketSoldData(
                         message.PurchaseId,

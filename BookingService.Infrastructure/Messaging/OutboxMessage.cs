@@ -15,6 +15,12 @@ public sealed class OutboxMessage
 
     public string Payload { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The broker key that keeps related messages in order (they go to the same partition); null when the order
+    /// of this message does not matter. <c>ticketSold</c> uses the event id.
+    /// </summary>
+    public string? PartitionKey { get; init; }
+
     /// <summary>When the broker confirmed the message; null while it is pending.</summary>
     public DateTime? PublishedAtUtc { get; set; }
 

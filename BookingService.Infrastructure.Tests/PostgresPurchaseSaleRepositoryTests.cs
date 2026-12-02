@@ -39,6 +39,7 @@ public sealed class PostgresPurchaseSaleRepositoryTests : IDisposable
         Assert.Equal(2, messages.Count);
         Assert.All(messages, m => Assert.Equal("ticketSold", m.Type));
         Assert.All(messages, m => Assert.Null(m.PublishedAtUtc));
+        Assert.All(messages, m => Assert.Equal(eventId.ToString(), m.PartitionKey));
 
         var data = JsonDocument.Parse(messages[0].Payload).RootElement;
         var sale = outcome.Sales.Single(s => s.Ticket.TicketCode == data.GetProperty("ticketCode").GetString());
