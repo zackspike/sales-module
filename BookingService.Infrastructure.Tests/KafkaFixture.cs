@@ -23,6 +23,11 @@ public sealed class KafkaFixture : IAsyncLifetime
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
+    /// <summary>Freezes the broker: connections stay open but nothing answers, as in a network outage.</summary>
+    public Task PauseAsync() => _container.PauseAsync();
+
+    public Task UnpauseAsync() => _container.UnpauseAsync();
+
     public async Task CreateTopicAsync(string topic)
     {
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BootstrapServers }).Build();
@@ -42,8 +47,10 @@ public sealed class KafkaFixture : IAsyncLifetime
                 GroupId = $"test-{Guid.NewGuid():N}",
                 EnableAutoCommit = false
             }).Build();
-            consumer.Assign(Enumerable.Range(0, Partitions)
-                .Select(p => new TopicPartitionOffset(topic, p, Offset.Beginning)));
+            // Every partition the topic has: an auto-created topic gets the broker's default count, not Partitions.
+            using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BootstrapServers }).Build();
+            var partitions = admin.GetMetadata(topic, TimeSpan.FromSeconds(10)).Topics.Single().Partitions;
+            consumer.Assign(partitions.Select(p => new TopicPartitionOffset(topic, p.PartitionId, Offset.Beginning)));
 
             var received = new List<ConsumeResult<string?, byte[]>>();
             var deadline = DateTime.UtcNow.AddSeconds(30);

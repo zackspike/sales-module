@@ -122,6 +122,50 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
+    public async Task While_one_relay_is_publishing_another_one_publishes_nothing_not_even_later_messages()
+    {
+        var slow = await AddMessageAsync(DateTime.UtcNow.AddSeconds(-2));
+        var later = await AddMessageAsync(DateTime.UtcNow.AddSeconds(-1));
+        var busyPublisher = new FakePublisher { HangingMessageId = slow };
+        // One row per batch: the busy relay holds only the slow message, leaving the later one unlocked.
+        var busy = Relay(busyPublisher, new OutboxOptions { BatchSize = 1, PublishTimeout = TimeSpan.FromSeconds(2) })
+            .RelayPendingAsync(CancellationToken.None);
+        await busyPublisher.Started.Task;
+
+        // Without the publish lock this relay would skip the locked row and publish the later message first.
+        var otherPublisher = new FakePublisher();
+        Assert.Equal(0, await Relay(otherPublisher).RelayPendingAsync(CancellationToken.None));
+        Assert.Empty(otherPublisher.Published);
+
+        Assert.Equal(0, await busy);
+
+        // The busy relay timed out and released the lock: the next cycle publishes both, in order.
+        Assert.Equal(2, await Relay(otherPublisher).RelayPendingAsync(CancellationToken.None));
+        Assert.Equal([slow, later], otherPublisher.Published);
+    }
+
+    [Fact]
+    public async Task A_cycle_that_fails_releases_the_publish_lock()
+    {
+        var id = await AddMessageAsync(DateTime.UtcNow);
+        var failing = new FakePublisher { FailingMessageId = id };
+        Assert.Equal(0, await Relay(failing).RelayPendingAsync(CancellationToken.None));
+
+        // Any other session can take the lock right away.
+        await using (var db = new BookingDbContext(_options))
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var acquired = await db.Database
+                .SqlQuery<bool>($"""SELECT pg_try_advisory_xact_lock({OutboxRelay.PublishLockKey}) AS "Value" """)
+                .SingleAsync();
+            Assert.True(acquired);
+        }
+
+        var working = new FakePublisher();
+        Assert.Equal(1, await Relay(working).RelayPendingAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task An_empty_outbox_publishes_nothing()
     {
         var publisher = new FakePublisher();
@@ -338,8 +382,12 @@ public sealed class OutboxRelayTests
 
         public Action<Guid>? OnPublished { get; set; }
 
+        /// <summary>Completes when the first publication starts.</summary>
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
         {
+            Started.TrySetResult();
             if (message.Id == HangingMessageId)
             {
                 await Task.Delay(Timeout.Infinite, cancellationToken);

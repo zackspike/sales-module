@@ -5,6 +5,11 @@
     <ProjectReference Include="..\BookingService.Application\BookingService.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- KafkaOutboxPublisher takes a fake producer in its tests. -->
+    <InternalsVisibleTo Include="BookingService.Infrastructure.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

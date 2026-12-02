@@ -34,8 +34,11 @@ public sealed class KafkaOutboxPublisherTests : IClassFixture<KafkaFixture>
             await publisher.PublishAsync(message, CancellationToken.None);
         }
 
+        var before = DateTime.UtcNow.AddMinutes(-1);
         var delivered = Assert.Single(await _kafka.ConsumeAsync(topic, expected: 1));
         Assert.Equal("event-1", delivered.Message.Key);
+        Assert.Equal(TimestampType.CreateTime, delivered.Message.Timestamp.Type);
+        Assert.True(delivered.Message.Timestamp.UtcDateTime > before, "The timestamp must be the publication time.");
         Assert.Equal(message.Id.ToString(), KafkaFixture.Header(delivered, "messageId"));
         Assert.Equal("ticketSold", KafkaFixture.Header(delivered, "type"));
         Assert.Equal("application/json", KafkaFixture.Header(delivered, "content-type"));
@@ -112,11 +115,51 @@ public sealed class KafkaOutboxPublisherTests : IClassFixture<KafkaFixture>
     [Fact]
     public async Task An_unreachable_broker_fails_the_publication()
     {
+        // The default Outbox:PublishTimeout.
+        var publishTimeout = new OutboxOptions().PublishTimeout;
         using var publisher = new KafkaOutboxPublisher(
-            "127.0.0.1:1", new KafkaOptions(), TimeSpan.FromSeconds(2), NullLogger<KafkaOutboxPublisher>.Instance);
+            "127.0.0.1:1", new KafkaOptions(), publishTimeout, NullLogger<KafkaOutboxPublisher>.Instance);
+        var started = DateTime.UtcNow;
 
-        await Assert.ThrowsAsync<ProduceException<string?, byte[]>>(() =>
+        var exception = await Assert.ThrowsAsync<ProduceException<string?, byte[]>>(() =>
             publisher.PublishAsync(Message(partitionKey: null), CancellationToken.None));
+
+        // librdkafka gives its verdict before the relay's own timeout would abandon the message.
+        Assert.Equal(ErrorCode.Local_MsgTimedOut, exception.Error.Code);
+        Assert.True(DateTime.UtcNow - started < publishTimeout, "librdkafka must give up before the publish timeout.");
+    }
+
+    [Fact]
+    public async Task Publishing_to_a_topic_that_does_not_exist_yet_creates_it()
+    {
+        // Production relies on the broker creating topics on first use.
+        var options = new KafkaOptions { TopicPrefix = $"booking.{Guid.NewGuid():N}." };
+        var message = Message(partitionKey: "event-1");
+        using (var publisher = Publisher(options))
+        {
+            await publisher.PublishAsync(message, CancellationToken.None);
+        }
+
+        var delivered = Assert.Single(await _kafka.ConsumeAsync(options.TopicPrefix + message.Type, expected: 1));
+        Assert.Equal(message.Id.ToString(), KafkaFixture.Header(delivered, "messageId"));
+    }
+
+    [Fact]
+    public async Task The_same_message_published_twice_keeps_its_messageId_for_consumers_to_deduplicate()
+    {
+        // At-least-once: a message republished after a failed update must be recognizable as the same one.
+        var (options, topic) = await TopicAsync();
+        var message = Message(partitionKey: "event-1");
+        using (var publisher = Publisher(options))
+        {
+            await publisher.PublishAsync(message, CancellationToken.None);
+            await publisher.PublishAsync(message, CancellationToken.None);
+        }
+
+        var delivered = await _kafka.ConsumeAsync(topic, expected: 2);
+        Assert.Equal(2, delivered.Count);
+        Assert.All(delivered, d => Assert.Equal(message.Id.ToString(), KafkaFixture.Header(d, "messageId")));
+        Assert.Equal(delivered[0].Message.Value, delivered[1].Message.Value);
     }
 
     [Fact]

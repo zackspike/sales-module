@@ -16,7 +16,7 @@ namespace BookingService.Infrastructure.Messaging;
 /// </para>
 /// <para>
 /// One producer is shared; it reconnects by itself, and it is replaced when librdkafka reports a fatal error,
-/// which no producer recovers from. librdkafka gives up on a message slightly before the publish timeout, so the
+/// which no producer recovers from. librdkafka gives up on a message before the publish timeout, so the
 /// relay gets librdkafka's verdict instead of abandoning a message that may still be delivered (it would then be
 /// published twice; consumers deduplicate by <c>messageId</c>).
 /// </para>
@@ -25,10 +25,13 @@ public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
 {
     public const string ClientId = "booking-service-outbox-relay";
 
+    private const int TimeoutCheckMarginMs = 1_500;
+
     private readonly string _bootstrapServers;
     private readonly KafkaOptions _options;
     private readonly int _messageTimeoutMs;
     private readonly ILogger<KafkaOutboxPublisher> _logger;
+    private readonly Func<ProducerConfig, IProducer<string?, byte[]>> _buildProducer;
     private readonly Lock _gate = new();
     private IProducer<string?, byte[]> _producer;
 
@@ -37,13 +40,28 @@ public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
         KafkaOptions options,
         TimeSpan publishTimeout,
         ILogger<KafkaOutboxPublisher> logger)
+        : this(bootstrapServers, options, publishTimeout, logger, buildProducer: null)
+    {
+    }
+
+    /// <param name="buildProducer">Builds the producer from its configuration; tests pass a fake.</param>
+    internal KafkaOutboxPublisher(
+        string bootstrapServers,
+        KafkaOptions options,
+        TimeSpan publishTimeout,
+        ILogger<KafkaOutboxPublisher> logger,
+        Func<ProducerConfig, IProducer<string?, byte[]>>? buildProducer)
     {
         _bootstrapServers = bootstrapServers;
         _options = options;
         _logger = logger;
+        _buildProducer = buildProducer ?? BuildProducer;
 
+        // librdkafka checks message timeouts about once a second, so it may answer up to ~1 s after its own timeout.
+        // Leave that much room (10 % for long timeouts), but never more than half of the publish timeout.
         var timeoutMs = (int)Math.Ceiling(publishTimeout.TotalMilliseconds);
-        _messageTimeoutMs = Math.Max(1, timeoutMs - Math.Max(1, timeoutMs / 10));
+        var marginMs = Math.Min(timeoutMs / 2, Math.Max(timeoutMs / 10, TimeoutCheckMarginMs));
+        _messageTimeoutMs = Math.Max(1, timeoutMs - marginMs);
         _producer = CreateProducer();
     }
 
@@ -77,19 +95,23 @@ public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
 
     public void Dispose() => Volatile.Read(ref _producer).Dispose();
 
-    private IProducer<string?, byte[]> CreateProducer() =>
-        new ProducerBuilder<string?, byte[]>(new ProducerConfig
-        {
-            BootstrapServers = _bootstrapServers,
-            ClientId = ClientId,
-            Acks = Acks.All,
-            // A retried send is not written twice, and the order of one key is kept.
-            EnableIdempotence = true,
-            // The relay awaits each message before the next one: waiting to batch would only add latency.
-            LingerMs = 0,
-            MessageTimeoutMs = _messageTimeoutMs,
-            RequestTimeoutMs = Math.Min(_messageTimeoutMs, 30_000)
-        })
+    internal ProducerConfig CreateConfig() => new()
+    {
+        BootstrapServers = _bootstrapServers,
+        ClientId = ClientId,
+        Acks = Acks.All,
+        // A retried send is not written twice, and the order of one key is kept.
+        EnableIdempotence = true,
+        // The relay awaits each message before the next one: waiting to batch would only add latency.
+        LingerMs = 0,
+        MessageTimeoutMs = _messageTimeoutMs,
+        RequestTimeoutMs = Math.Min(_messageTimeoutMs, 30_000)
+    };
+
+    private IProducer<string?, byte[]> CreateProducer() => _buildProducer(CreateConfig());
+
+    private IProducer<string?, byte[]> BuildProducer(ProducerConfig config) =>
+        new ProducerBuilder<string?, byte[]>(config)
             .SetLogHandler((_, log) => _logger.Log(
                 (LogLevel)log.LevelAs(LogLevelType.MicrosoftExtensionsLogging),
                 "librdkafka {Facility}: {Message}",

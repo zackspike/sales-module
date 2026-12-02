@@ -90,30 +90,7 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
     }
 
     [Fact]
-    public async Task Two_relays_running_together_deliver_every_message_exactly_once()
-    {
-        await AddMessagesAsync(50);
-        using var first = Publisher();
-        using var second = Publisher();
-        var options = new OutboxOptions { BatchSize = 7 };
-        var relays = new[] { Relay(first, options), Relay(second, options) };
-
-        int published;
-        do
-        {
-            var counts = await Task.WhenAll(relays.Select(r => r.RelayPendingAsync(CancellationToken.None)));
-            published = counts.Sum();
-        }
-        while (published > 0);
-
-        var delivered = await ConsumeAsync(expected: 50);
-        Assert.Equal(50, delivered.Count);
-        Assert.Equal(50, delivered.Select(d => d.MessageId).Distinct().Count());
-        Assert.All(await PendingOrPublishedAsync(), m => Assert.NotNull(m.PublishedAtUtc));
-    }
-
-    [Fact]
-    public async Task Two_relays_running_together_keep_the_order_of_each_key()
+    public async Task Two_relays_running_together_deliver_every_message_once_and_in_order_per_key()
     {
         await AddMessagesAsync(50);
         var order = (await PendingOrPublishedAsync())
@@ -135,8 +112,13 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
 
         var delivered = await _kafka.ConsumeAsync(Topic, expected: 50);
         Assert.Equal(50, delivered.Count);
+        Assert.Equal(50, delivered.Select(d => KafkaFixture.Header(d, "messageId")).Distinct().Count());
+        Assert.All(await PendingOrPublishedAsync(), m => Assert.NotNull(m.PublishedAtUtc));
+
+        // Keyed by event: each key lands in one partition, oldest first.
         foreach (var key in delivered.GroupBy(d => d.Message.Key))
         {
+            Assert.Single(key.Select(d => d.Partition.Value).Distinct());
             var ids = key.OrderBy(d => d.Offset.Value).Select(d => KafkaFixture.Header(d, "messageId")).ToList();
             Assert.Equal(ids.OrderBy(order.IndexOf), ids);
         }
