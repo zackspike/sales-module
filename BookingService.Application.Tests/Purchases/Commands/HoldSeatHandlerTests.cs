@@ -288,6 +288,23 @@ public class HoldSeatHandlerTests
         Assert.Empty(session.HeldEventSeatIds);
     }
 
+    [Fact]
+    public async Task Losing_the_session_save_race_does_not_leave_the_seat_locked_outside_the_session()
+    {
+        // Another HoldSeat of the same purchase saved the session first, so this save loses the race.
+        var session = Session();
+        var seat = Seat();
+        var sessions = new FakePurchaseSessionStore(session) { NextSaveConflicts = true };
+        var locks = new FakeEventSeatLockStore();
+
+        var result = await Handler(sessions, new FakeEventSeatRepository(seat), locks)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(HoldSeatStatus.SessionConflict, result.Status);
+        // The stored session never got the seat, so its lock must not keep it out of sale until expiry.
+        Assert.Null(locks.GetHolderIdentifier(seat.Id));
+    }
+
     private static HoldSeatCommand Command(PurchaseSession session, Guid eventSeatId) =>
         new(session.Id, EventId, eventSeatId);
 

@@ -18,7 +18,13 @@ public enum ReleaseHeldSeatStatus
     AlreadySold,
 
     /// <summary>Another purchase holds the seat (HTTP 409, SEAT_HELD_BY_ANOTHER_PURCHASE).</summary>
-    HeldByAnotherPurchase
+    HeldByAnotherPurchase,
+
+    /// <summary>
+    /// Another request of the same purchase changed its session meanwhile; nothing was released and retrying
+    /// is safe (HTTP 409, SESSION_CONFLICT).
+    /// </summary>
+    SessionConflict
 }
 
 /// <summary>

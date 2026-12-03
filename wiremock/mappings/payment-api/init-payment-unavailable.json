@@ -1,0 +1,13 @@
+{
+  "name": "POST /init (simulated: Payment unavailable)",
+  "priority": 1,
+  "scenarioName": "payment-init",
+  "requiredScenarioState": "Unavailable",
+  "request": {
+    "method": "POST",
+    "urlPath": "/init"
+  },
+  "response": {
+    "status": 503
+  }
+}

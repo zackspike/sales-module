@@ -73,11 +73,22 @@ public sealed class ReleaseHeldSeatHandler
             return ReleaseHeldSeatResult.Of(ReleaseHeldSeatStatus.HeldByAnotherPurchase);
         }
 
+        // The session is saved before the lock goes: if the save loses a race, the stored session still holds
+        // the seat, and ConfirmPurchase sells what the session holds without checking locks, so the lock must
+        // stay ours.
+        purchase.Release(eventSeat.Id);
+        try
+        {
+            await _sessions.SaveAsync(purchase, cancellationToken);
+        }
+        catch (PurchaseSessionConcurrencyException)
+        {
+            return ReleaseHeldSeatResult.Of(ReleaseHeldSeatStatus.SessionConflict);
+        }
+
         // Only removes the lock if it is still ours, so a lock taken by another purchase in the
         // meantime survives.
         await _eventSeatLocks.ReleaseAsync(eventSeat.Id, holder, cancellationToken);
-        purchase.Release(eventSeat.Id);
-        await _sessions.SaveAsync(purchase, cancellationToken);
 
         return ReleaseHeldSeatResult.Of(ReleaseHeldSeatStatus.Released);
     }

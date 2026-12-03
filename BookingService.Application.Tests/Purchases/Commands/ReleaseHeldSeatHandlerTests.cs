@@ -137,6 +137,24 @@ public class ReleaseHeldSeatHandlerTests
         Assert.Equal(ReleaseHeldSeatStatus.EventSeatNotFound, result.Status);
     }
 
+    [Fact]
+    public async Task Losing_the_session_save_race_keeps_the_lock_of_the_seat_the_stored_session_still_holds()
+    {
+        // Another request of the same purchase saved the session first, so this save loses the race.
+        var seat = Seat();
+        var session = Session(seat.Id);
+        var sessions = new FakePurchaseSessionStore(session) { NextSaveConflicts = true };
+        var locks = new FakeEventSeatLockStore();
+        locks.TryAcquire(seat.Id, session.Id.ToString(), SessionDuration);
+
+        var result = await Handler(sessions, new FakeEventSeatRepository(seat), locks)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(ReleaseHeldSeatStatus.SessionConflict, result.Status);
+        // The stored session still holds the seat and ConfirmPurchase sells it without checking locks.
+        Assert.Equal(session.Id.ToString(), locks.GetHolderIdentifier(seat.Id));
+    }
+
     private static ReleaseHeldSeatCommand Command(PurchaseSession session, Guid eventSeatId) =>
         new(session.Id, EventId, eventSeatId);
 

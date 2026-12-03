@@ -104,6 +104,27 @@ booking-service/
 
 ---
 
+## Environment Variables
+
+Every setting can come from `appsettings*.json` or from an environment variable, where `__` replaces `:`
+(`ConnectionStrings__Redis` sets `ConnectionStrings:Redis`). [`.env.example`](.env.example) lists them with the local
+values; .NET does not load `.env` files, so pass it with `docker run --env-file .env` or copy the names into the
+deployment manifest.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
+| `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
+| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
+| `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
+
+The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
+through the deployment's secret store, never in a committed file.
+
+---
+
 ## Branch Strategy
 
 We follow a structured branching model based on `main` and `dev` branches:

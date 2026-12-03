@@ -1,0 +1,39 @@
+{
+  "name": "POST /init",
+  "request": {
+    "method": "POST",
+    "urlPath": "/init",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.purchaseId",
+          "matches": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.expiresAt",
+          "matches": "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z"
+        }
+      },
+      {
+        "matchesJsonPath": "$.eventSeatIds[0]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "payment-api/init-payment-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

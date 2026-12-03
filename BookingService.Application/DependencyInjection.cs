@@ -33,8 +33,8 @@ public static class DependencyInjection
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(paymentOptions.CaptureAttempts, "Payment:CaptureAttempts");
         services.AddSingleton(paymentOptions);
 
-        // StartPurchaseHandler, HoldSeatHandler and ReleaseHeldSeatHandler depend on
-        // IPurchaseSessionStore, which nothing implements yet: T4 registers them along with the store.
+        // StartPurchaseHandler, HoldSeatHandler and ReleaseHeldSeatHandler: T7 registers them along with
+        // the endpoints that resolve them.
         // StartPaymentHandler and ConfirmPurchaseHandler also depend on IPaymentGateway,
         // IPurchaseSaleRepository and ITicketSoldOutbox: T5/T6 register them along with those.
         // No endpoint resolves them in the meantime, and registering them now breaks app.Build() in
