@@ -8,6 +8,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Trace;
 
+// The in-memory exporter listens to every Activity in the process, so a host of another test class running
+// in parallel would add its server spans to the ones these tests count.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace BookingService.Api.Tests;
 
 /// <summary>
@@ -63,13 +67,17 @@ public sealed class TracingTests
         await client.GetAsync(FailingRoute);
 
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
-        Assert.DoesNotContain(host.Exported, activity => activity.DisplayName.Contains("health", StringComparison.OrdinalIgnoreCase));
         // The request that did get recorded, so an empty pipeline cannot pass this test.
-        Assert.Single(host.Exported, activity => activity.Kind == ActivityKind.Server);
+        ServerSpan(host);
+        Assert.DoesNotContain(host.Exported, activity => activity.DisplayName.Contains("health", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static Activity ServerSpan(TracedHost host) =>
-        Assert.Single(host.Exported, activity => activity.Kind == ActivityKind.Server);
+    private static Activity ServerSpan(TracedHost host)
+    {
+        // The server span ends, and is exported, just after TestServer hands the response to the client.
+        SpinWait.SpinUntil(() => host.Exported.Count > 0, TimeSpan.FromSeconds(5));
+        return Assert.Single(host.Exported, activity => activity.Kind == ActivityKind.Server);
+    }
 
     private static async Task<string> ReadTraceIdAsync(HttpResponseMessage response)
     {
