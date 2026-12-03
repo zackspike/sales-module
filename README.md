@@ -7,7 +7,7 @@ Backend service responsible for ticket purchasing, idempotency handling, and uni
 
 ## Requirements
 * [.NET 10 SDK](https://dotnet.microsoft.com/download)
-* [Docker](https://docs.docker.com/get-docker/) with Docker Compose (PostgreSQL and Redis for local development)
+* [Docker](https://docs.docker.com/get-docker/) with Docker Compose (PostgreSQL, Redis and Kafka for local development)
 
 ---
 
@@ -26,7 +26,7 @@ booking-service/
 ├── BookingService.Domain.Tests/   # xUnit unit tests for Domain
 ├── BookingService.Application.Tests/ # xUnit unit tests for Application use cases
 ├── BookingService.Infrastructure.Tests/ # xUnit tests for Infrastructure (PostgreSQL/Redis ones run when configured)
-├── docker-compose.yml             # Local PostgreSQL and Redis dependencies
+├── docker-compose.yml             # Local PostgreSQL, Redis and Kafka dependencies
 ├── scripts/                       # Lifecycle & release automation scripts (bump, changelog)
 ├── .agents/                       # Agent workflows
 ├── AGENTS.md                      # Global architecture rules & agent workflow protocol
@@ -49,7 +49,7 @@ booking-service/
 
 3. **Run the API:**
    ```bash
-   docker compose up -d   # PostgreSQL on localhost:5433, Redis on localhost:6381 (used by appsettings.Development.json)
+   docker compose up -d   # PostgreSQL on localhost:5433 and Redis on localhost:6381 (used by appsettings.Development.json), Kafka on localhost:9092
    dotnet run --project BookingService.Api
    ```
    In Development the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
@@ -58,6 +58,8 @@ booking-service/
    To apply migrations manually instead: `dotnet tool restore && dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api`.
    Without `ConnectionStrings:DefaultConnection` it falls back to the in-memory store (data is lost on restart).
    Without `ConnectionStrings:Redis` seat reservations are kept in memory (not shared between instances) and nothing is cached.
+   Without `ConnectionStrings:Kafka` (not set in Development; e.g. `localhost:9092`) the outbox relay does not run and
+   `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
 
    **Purchase flow:** a seat must be reserved before it is bought.
    * `POST /events/{eventId}/tickets/{ticketId}/reserve` locks the seat for the buyer's email for 10 minutes
@@ -81,6 +83,7 @@ booking-service/
    EF Core migrations to it and remove it afterwards. They never read `ConnectionStrings__DefaultConnection`
    or any other application setting, so `dotnet test` cannot touch your development database.
    Redis integration tests are skipped unless `ConnectionStrings__Redis` is set (e.g. `localhost:6381`).
+   Kafka integration tests start their own broker with Testcontainers.
 
 6. **Lint (code quality & formatting):**
    * Verify formatting (lint check):
@@ -101,6 +104,32 @@ booking-service/
      ```bash
      dotnet swagger tofile --output openapi.json BookingService.Api/bin/Debug/net10.0/BookingService.Api.dll v1
      ```
+
+---
+
+## Environment Variables
+
+Every setting can come from `appsettings*.json` or from an environment variable, where `__` replaces `:`
+(`ConnectionStrings__Redis` sets `ConnectionStrings:Redis`). [`.env.example`](.env.example) lists them with the local
+values; .NET does not load `.env` files, so pass it with `docker run --env-file .env` or copy the names into the
+deployment manifest.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
+| `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
+| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
+| `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
+| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox. Unset: messages wait in `outbox_messages`. |
+| `Kafka__TopicPrefix` | `booking.` | Each message goes to the topic `{TopicPrefix}{type}` (`booking.ticketSold`). ASCII letters, digits, `.`, `_` and `-` only. |
+| `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
+| `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
+| `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
+
+The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
+through the deployment's secret store, never in a committed file.
 
 ---
 

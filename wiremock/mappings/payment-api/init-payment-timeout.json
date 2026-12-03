@@ -1,0 +1,14 @@
+{
+  "name": "POST /init (simulated: no answer in time)",
+  "priority": 1,
+  "scenarioName": "payment-init",
+  "requiredScenarioState": "Timeout",
+  "request": {
+    "method": "POST",
+    "urlPath": "/init"
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 15000
+  }
+}

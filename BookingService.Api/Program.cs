@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json.Serialization;
 using BookingService.Api.Endpoints;
 using BookingService.Api.Middleware;
+using BookingService.Api.Observability;
 using BookingService.Application;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure;
@@ -72,8 +73,13 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Payment:CaptureTimeout and Payment:CaptureAttempts set both the payment margin of "Pagar" and the timeout
+// of the Payment client, so they are bound once, here.
 builder.Services
-    .AddApplication(builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>())
+    .AddObservability(builder.Configuration)
+    .AddApplication(
+        builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>(),
+        builder.Configuration.GetSection("Payment").Get<PaymentOptions>())
     .AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
@@ -88,6 +94,17 @@ if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis")))
 {
     app.Logger.LogWarning("ConnectionStrings:Redis is not set; seat reservations are kept in memory and are not shared between instances.");
 }
+
+// Behind the gateway the service lives under a prefix that Traefik keeps (e.g. /booking). UsePathBase
+// moves it from Path to PathBase, so routes match with or without it (internal domain, local runs).
+var pathBase = app.Configuration["PathBase"];
+if (!string.IsNullOrWhiteSpace(pathBase))
+{
+    app.UsePathBase(pathBase);
+}
+
+// Routing has to run after UsePathBase, or endpoints are matched against the prefixed path.
+app.UseRouting();
 
 app.UseGlobalExceptionHandler();
 

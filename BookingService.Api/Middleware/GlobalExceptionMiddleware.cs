@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -64,7 +65,10 @@ public sealed class GlobalExceptionMiddleware
             StatusCode = statusCode,
             Message = message,
             Details = _environment.IsDevelopment() ? exception.ToString() : null,
-            TraceId = context.TraceIdentifier
+            // The W3C trace id of the request, so the id a user reports can be found in Tempo.
+            // TraceIdentifier (Kestrel's connection id) is only the fallback for a request that
+            // somehow has no activity.
+            TraceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier
         };
 
         var json = JsonSerializer.Serialize(response, JsonOptions);
