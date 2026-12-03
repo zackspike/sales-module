@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json.Serialization;
 using BookingService.Api.Endpoints;
 using BookingService.Api.Middleware;
+using BookingService.Api.Observability;
 using BookingService.Application;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure;
@@ -71,6 +72,7 @@ builder.Services.AddCors(options =>
 // Payment:CaptureTimeout and Payment:CaptureAttempts set both the payment margin of "Pagar" and the timeout
 // of the Payment client, so they are bound once, here.
 builder.Services
+    .AddObservability(builder.Configuration)
     .AddApplication(
         builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>(),
         builder.Configuration.GetSection("Payment").Get<PaymentOptions>())
