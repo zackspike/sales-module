@@ -89,6 +89,17 @@ if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis")))
     app.Logger.LogWarning("ConnectionStrings:Redis is not set; seat reservations are kept in memory and are not shared between instances.");
 }
 
+// Behind the gateway the service lives under a prefix that Traefik keeps (e.g. /booking). UsePathBase
+// moves it from Path to PathBase, so routes match with or without it (internal domain, local runs).
+var pathBase = app.Configuration["PathBase"];
+if (!string.IsNullOrWhiteSpace(pathBase))
+{
+    app.UsePathBase(pathBase);
+}
+
+// Routing has to run after UsePathBase, or endpoints are matched against the prefixed path.
+app.UseRouting();
+
 app.UseGlobalExceptionHandler();
 
 if (app.Environment.IsDevelopment())
