@@ -127,7 +127,7 @@ public static class TicketEndpoints
     /// <response code="400">VALIDATION_FAILED: the event is not the one of the purchase.</response>
     /// <response code="401">SESSION_EXPIRED: no cookie or the session expired.</response>
     /// <response code="404">EVENT_NOT_FOUND or SEAT_NOT_FOUND.</response>
-    /// <response code="409">SEAT_ALREADY_SOLD, SEAT_HELD_BY_ANOTHER_PURCHASE or SEAT_LIMIT_REACHED.</response>
+    /// <response code="409">SEAT_ALREADY_SOLD, SEAT_HELD_BY_ANOTHER_PURCHASE, SEAT_LIMIT_REACHED or SESSION_CONFLICT.</response>
     /// <response code="500">Unhandled server error captured by global exception middleware.</response>
     private static async Task<IResult> ReserveSeat(
         Guid eventId,
@@ -150,6 +150,7 @@ public static class TicketEndpoints
             HoldSeatStatus.AlreadySold => ApiErrors.SeatAlreadySold(),
             HoldSeatStatus.HeldByAnotherPurchase => ApiErrors.SeatHeldByAnotherPurchase(),
             HoldSeatStatus.SeatLimitReached => ApiErrors.SeatLimitReached(),
+            HoldSeatStatus.SessionConflict => ApiErrors.SessionConflict(),
             _ => throw new UnreachableException($"Unhandled hold status '{result.Status}'.")
         };
     }
@@ -165,7 +166,7 @@ public static class TicketEndpoints
     /// <response code="204">The purchase no longer holds the seat.</response>
     /// <response code="401">SESSION_EXPIRED: no cookie or the session expired.</response>
     /// <response code="404">EVENT_NOT_FOUND or SEAT_NOT_FOUND.</response>
-    /// <response code="409">SEAT_ALREADY_SOLD or SEAT_HELD_BY_ANOTHER_PURCHASE.</response>
+    /// <response code="409">SEAT_ALREADY_SOLD, SEAT_HELD_BY_ANOTHER_PURCHASE or SESSION_CONFLICT.</response>
     /// <response code="500">Unhandled server error captured by global exception middleware.</response>
     private static async Task<IResult> ReleaseSeat(
         Guid eventId,
@@ -186,6 +187,7 @@ public static class TicketEndpoints
             ReleaseHeldSeatStatus.EventSeatNotFound => ApiErrors.SeatNotFound(eventId, ticketId),
             ReleaseHeldSeatStatus.AlreadySold => ApiErrors.SeatAlreadySold(),
             ReleaseHeldSeatStatus.HeldByAnotherPurchase => ApiErrors.SeatHeldByAnotherPurchase(),
+            ReleaseHeldSeatStatus.SessionConflict => ApiErrors.SessionConflict(),
             _ => throw new UnreachableException($"Unhandled release status '{result.Status}'.")
         };
     }

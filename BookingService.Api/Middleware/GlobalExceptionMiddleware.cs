@@ -51,11 +51,6 @@ public sealed class GlobalExceptionMiddleware
         {
             BadHttpRequestException =>
                 (HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed, exception.Message),
-            KeyNotFoundException =>
-                // TODO(T7): no layer throws KeyNotFoundException today; the original generic 404 is kept.
-                // RESOURCE_NOT_FOUND is not in the contract catalog. If this exception is ever thrown it is
-                // probably a server bug: consider removing this branch so it falls through to 500 INTERNAL_ERROR.
-                (HttpStatusCode.NotFound, ErrorCodes.ResourceNotFound, "The requested resource was not found."),
             ArgumentException =>
                 (HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed, exception.Message),
             _ =>
