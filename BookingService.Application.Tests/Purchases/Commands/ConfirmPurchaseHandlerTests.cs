@@ -166,6 +166,22 @@ public class ConfirmPurchaseHandlerTests
     }
 
     [Fact]
+    public async Task Sale_time_is_truncated_to_microseconds_as_postgresql_stores_it()
+    {
+        var seat = Seat();
+        var context = new Context([seat]);
+        var session = context.SessionHolding(seat);
+
+        var result = await context.Handler().HandleAsync(new(session.Id, Guid.NewGuid()), CancellationToken.None);
+
+        Assert.Equal(ConfirmPurchaseStatus.Purchased, result.Status);
+        Assert.All(result.Purchase!.Tickets, ticket =>
+            Assert.Equal(0, ticket.SoldAtUtc.Ticks % TimeSpan.TicksPerMicrosecond));
+        Assert.All(context.Outbox.Committed, message =>
+            Assert.Equal(0, message.SoldAtUtc.Ticks % TimeSpan.TicksPerMicrosecond));
+    }
+
+    [Fact]
     public async Task Replay_with_less_time_left_than_the_capture_timeout_still_returns_the_tickets()
     {
         // The fan paid, the response was lost and the retry arrives when the session is almost over: the
