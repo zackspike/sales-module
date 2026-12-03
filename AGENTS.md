@@ -10,14 +10,14 @@ The solution is divided into four projects plus one xUnit test project per teste
 - `BookingService.Api`
 - `BookingService.Application`
 - `BookingService.Domain`
-- `BookingService.Infrastructure` (EF Core + PostgreSQL, migrations in `Migrations/`; Redis seat locks, idempotency and cache)
+- `BookingService.Infrastructure` (EF Core + PostgreSQL, migrations in `Migrations/`; Redis seat locks, idempotency and cache; `ticketSold` outbox and its Kafka relay in `Messaging/`)
 - `BookingService.Domain.Tests` (references only Domain)
 - `BookingService.Application.Tests` (references only Application)
-- `BookingService.Infrastructure.Tests` (references Infrastructure; includes PostgreSQL/Redis integration tests)
+- `BookingService.Infrastructure.Tests` (references Infrastructure; includes PostgreSQL/Redis/Kafka integration tests)
 
 Other relevant paths:
 
-- `docker-compose.yml`: local PostgreSQL (host port 5433) and Redis (host port 6381).
+- `docker-compose.yml`: local PostgreSQL (host port 5433), Redis (host port 6381) and Kafka (single KRaft node like production, `localhost:9092`).
 - `scripts/`: `bump.sh` (version tag) and `changelog.sh` (release notes).
 - `.github/workflows/`: `validation.yml` (PR lint + tests) and `release.yml` (tag release).
 
@@ -31,7 +31,7 @@ Requires the .NET 10 SDK and Docker.
 | Build | `dotnet build` |
 | Lint | `dotnet format --verify-no-changes` |
 | Test | `dotnet test` |
-| Start PostgreSQL and Redis | `docker compose up -d` |
+| Start PostgreSQL, Redis and Kafka | `docker compose up -d` |
 | Apply migrations | `dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api` |
 | Add a migration | `dotnet ef migrations add <Name> --project BookingService.Infrastructure --startup-project BookingService.Api` |
 | Run API | `dotnet run --project BookingService.Api` |
@@ -39,6 +39,14 @@ Requires the .NET 10 SDK and Docker.
 PostgreSQL integration tests require Docker: `PostgresFixture` starts a disposable container with
 Testcontainers, migrates it and removes it afterwards; they never use `ConnectionStrings__DefaultConnection`.
 Redis integration tests are skipped unless `ConnectionStrings__Redis` is set (e.g. `localhost:6381`).
+Kafka integration tests start their own Testcontainers broker. The outbox relay runs only when
+`ConnectionStrings__Kafka` (the bootstrap servers, e.g. `localhost:9092`; in production the broker's
+`bootstrapServers` output) is set along with PostgreSQL; it publishes each message to the topic
+`Kafka:TopicPrefix` + type (default `booking.ticketSold`), keyed by event id so the sales of one event stay in
+order (in commit order, which can differ from `soldAt`). With several instances only the one holding a PostgreSQL
+advisory lock publishes in each cycle, so that order holds. A message counts as published once the broker confirms
+it (`acks=all`); consumers that subscribe later still read it from the topic. The Kafka timestamp is the publication
+time, not `occurredAt`, so a late backlog is not removed early by topic retention.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats.
 
@@ -257,4 +265,4 @@ When executing tasks or user requests, agents must follow the structured lifecyc
    - Run verification commands (`dotnet build`, `dotnet test`, `dotnet format --verify-no-changes`, and OpenAPI generation) when applicable.
    - Document validation status and findings in `.agents/current/auditor-report.md`.
 
-Detailed role guidelines are defined in `.agents/agents/analyst/agent.md`, `.agents/agents/editor/agent.md`, and `.agents/agents/auditor/agent.md`.
+Detailed role guidelines are defined in `.agents/agents/analyst/agent.md`, `.agents/agents/editor/agent.md`, and `.agents/agents/auditor/agent.md`.
