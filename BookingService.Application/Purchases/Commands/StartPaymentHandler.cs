@@ -5,7 +5,7 @@ namespace BookingService.Application.Purchases.Commands;
 
 /// <summary>
 /// Gets the payment token of a purchase from Payment's <c>/init</c> and stores it in the session: validates
-/// the session (401) and that the purchase holds seats (409) before calling Payment.
+/// the session and the payment margin (401) and that the purchase holds seats (409) before calling Payment.
 /// <para>
 /// Payment is always asked, even when the session already has a token: Booking cannot tell whether Payment
 /// voided it (attempt limit, ADR-006), and <c>/init</c> is idempotent per purchase and seats, so it returns
@@ -18,15 +18,18 @@ public sealed class StartPaymentHandler
     private readonly IPurchaseSessionStore _sessions;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly IPaymentGateway _payment;
+    private readonly PaymentOptions _options;
 
     public StartPaymentHandler(
         IPurchaseSessionStore sessions,
         IEventSeatLockStore eventSeatLocks,
-        IPaymentGateway payment)
+        IPaymentGateway payment,
+        PaymentOptions options)
     {
         _sessions = sessions;
         _eventSeatLocks = eventSeatLocks;
         _payment = payment;
+        _options = options;
     }
 
     public async Task<StartPaymentResult> HandleAsync(StartPaymentCommand command, CancellationToken cancellationToken)
@@ -37,9 +40,17 @@ public sealed class StartPaymentHandler
             return StartPaymentResult.Failed(StartPaymentStatus.SessionExpired);
         }
 
-        if (purchase.IsExpired(DateTime.UtcNow))
+        var nowUtc = DateTime.UtcNow;
+        if (purchase.IsExpired(nowUtc))
         {
             await PurchaseSessionExpiration.ReleaseHeldSeatsAsync(purchase, _eventSeatLocks, cancellationToken);
+            return StartPaymentResult.Failed(StartPaymentStatus.SessionExpired);
+        }
+
+        // Same margin as "Pagar" (decisions 15 and 24): with less time left, "Pagar" would answer 401 anyway, so a
+        // token handed out now would only lead the fan to authorize a card that can never be captured.
+        if (purchase.ExpiresAtUtc - nowUtc < _options.PaymentMargin)
+        {
             return StartPaymentResult.Failed(StartPaymentStatus.SessionExpired);
         }
 
