@@ -233,6 +233,15 @@ for the business model and use cases.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
   → Api. The Api keeps the MVP-02 routes (`ticketId` in the route is the event seat
   id) until it is migrated; do not migrate it as a side effect of other work.
+- **Telemetry goes to Alloy over OTLP, and only the Api knows it:** the OpenTelemetry
+  SDK packages live only in `BookingService.Api`, wired from `AddObservability()`;
+  Application and Infrastructure may use `System.Diagnostics` `ActivitySource`/`Meter`
+  (BCL, no package) but never the SDK. Everything is configured with the standard
+  `OTEL_*` environment variables and nothing is exported unless
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so `dotnet test` and `dotnet swagger tofile`
+  need no collector. Spans carry no secrets or personal data: no headers, no cookies
+  (`booking_buyer`, `purchaseId`), no email, name or payment token, and no db statement
+  parameters. `/health` is not recorded: probes would fill Tempo with nothing.
 - **Open — EventService/VenueService integration:** PostgreSQL keeps a local `events`
   table (FK from `event_seats.EventId`) but no `VenueSeat` table (`VenueSeatId` and
   `ZoneId` are plain ids). This asymmetry is not a decision. Options:
