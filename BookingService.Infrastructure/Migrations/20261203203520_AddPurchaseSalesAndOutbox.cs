@@ -7,7 +7,7 @@ namespace BookingService.Infrastructure.Migrations;
 
 /// <summary>
 /// Adds purchase_sales (the idempotency key of each paid purchase, linked from its tickets) and outbox_messages
-/// (the ticketSold messages the relay publishes to the broker).
+/// (the ticketSold messages the relay publishes to the broker, keyed by PartitionKey: the event id).
 /// </summary>
 public partial class AddPurchaseSalesAndOutbox : Migration
 {
@@ -28,6 +28,7 @@ public partial class AddPurchaseSalesAndOutbox : Migration
                 Type = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                 OccurredAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
                 Payload = table.Column<string>(type: "jsonb", nullable: false),
+                PartitionKey = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                 PublishedAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                 Attempts = table.Column<int>(type: "integer", nullable: false),
                 LastError = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)

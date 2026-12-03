@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BookingService.Infrastructure.Migrations
 {
     [DbContext(typeof(BookingDbContext))]
-    [Migration("20261202185751_AddOutboxPartitionKey")]
-    partial class AddOutboxPartitionKey
+    [Migration("20261203203520_AddPurchaseSalesAndOutbox")]
+    partial class AddPurchaseSalesAndOutbox
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
