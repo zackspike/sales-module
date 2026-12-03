@@ -68,8 +68,12 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Payment:CaptureTimeout and Payment:CaptureAttempts set both the payment margin of "Pagar" and the timeout
+// of the Payment client, so they are bound once, here.
 builder.Services
-    .AddApplication(builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>())
+    .AddApplication(
+        builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>(),
+        builder.Configuration.GetSection("Payment").Get<PaymentOptions>())
     .AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();

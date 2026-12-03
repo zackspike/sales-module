@@ -1,15 +1,22 @@
 using BookingService.Application.Abstractions;
+using BookingService.Application.Purchases;
 using BookingService.Infrastructure.Caching;
+using BookingService.Infrastructure.Payments;
 using BookingService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using StackExchange.Redis;
 
 namespace BookingService.Infrastructure;
 
 public static class DependencyInjection
 {
+    // What a SQL command may wait beyond the capture budget, e.g. for the row locks of a sale whose capture is
+    // still running.
+    private static readonly TimeSpan CommandTimeoutSlack = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Registers infrastructure services. If a PostgreSQL connection string ("DefaultConnection")
     /// is configured, it registers EF Core with Postgres repositories. Otherwise, it falls back
@@ -27,8 +34,9 @@ public static class DependencyInjection
 
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
-            services.AddDbContext<BookingDbContext>(options =>
-                options.UseNpgsql(connectionString));
+            services.AddDbContext<BookingDbContext>((provider, options) =>
+                options.UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(
+                    CommandTimeoutSecondsOf(provider.GetService<PaymentOptions>() ?? new PaymentOptions()))));
 
             services.AddScoped<IEventCatalog, PostgresEventCatalog>();
             services.AddScoped<IEventSeatRepository, PostgresEventSeatRepository>();
@@ -67,6 +75,56 @@ public static class DependencyInjection
             services.AddSingleton<IEventSeatsCache>(sp => sp.GetRequiredService<NoCache>());
         }
 
+        AddPaymentGateway(services, configuration);
+
         return services;
+    }
+
+    /// <summary>
+    /// Command timeout of <see cref="BookingDbContext"/> (decision 15): a little longer than the whole capture
+    /// budget (<see cref="PaymentOptions.PaymentMargin"/>, every capture attempt). While a sale waits for Payment
+    /// its transaction keeps the seat rows locked; a concurrent sale of those seats waits for them instead of
+    /// failing before the capture can end, and no command waits much longer than the call to Payment.
+    /// </summary>
+    private static int CommandTimeoutSecondsOf(PaymentOptions payment) =>
+        (int)Math.Ceiling((payment.PaymentMargin + CommandTimeoutSlack).TotalSeconds);
+
+    /// <summary>
+    /// Registers the HTTP client of Payment when <c>Payment:BaseUrl</c> is set. Without it there is no
+    /// <see cref="IPaymentGateway"/>: payment is never faked, so a missing URL cannot turn into purchases that
+    /// nobody charged. The capture timeout and attempts come from the <see cref="PaymentOptions"/> that
+    /// <c>AddApplication</c> registers, the same values the payment margin uses.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <c>Payment:BaseUrl</c> is not an absolute http(s) URL, or <c>Payment:InitTimeout</c> is not positive.
+    /// </exception>
+    private static void AddPaymentGateway(IServiceCollection services, IConfiguration? configuration)
+    {
+        var options = configuration?.GetSection("Payment").Get<PaymentClientOptions>();
+        if (string.IsNullOrWhiteSpace(options?.BaseUrl))
+        {
+            return;
+        }
+
+        if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var baseUrl)
+            || (baseUrl.Scheme != Uri.UriSchemeHttp && baseUrl.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException(
+                $"Payment:BaseUrl must be an absolute http or https URL, not '{options.BaseUrl}'.",
+                "Payment:BaseUrl");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.InitTimeout, TimeSpan.Zero, "Payment:InitTimeout");
+
+        services.AddSingleton(options);
+        services.TryAddSingleton(new PaymentOptions());
+        services.AddHttpClient<IPaymentGateway, HttpPaymentGateway>(HttpPaymentGateway.HttpClientName, client =>
+        {
+            // With a trailing slash, the relative /init and /capture keep a path prefix such as /api/payments.
+            client.BaseAddress = baseUrl.AbsoluteUri.EndsWith('/') ? baseUrl : new Uri(baseUrl.AbsoluteUri + "/");
+
+            // Each call enforces its own timeout (Payment:InitTimeout, Payment:CaptureTimeout).
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        });
     }
 }
