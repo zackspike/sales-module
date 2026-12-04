@@ -242,7 +242,8 @@ for the business model and use cases.
   need no collector. Spans carry no secrets or personal data: no headers, no cookies
   (`booking_buyer`, `purchaseId`), no email, name or payment token, and no db statement
   parameters. `/health` is not recorded: probes would fill Tempo with nothing, though
-  the metrics instrumentation has no filter and does measure it (one route label more).
+  the metrics instrumentation has no filter and does measure it (one route label more,
+  and no exemplar, because the probe's activity is not recorded).
   Metrics leave through that same exporter, so there is no `/metrics` endpoint and
   nothing for Alloy to scrape: default histogram buckets, exemplars `trace_based` so a
   bucket opens its trace, and no counter of our own for requests per second, which is
