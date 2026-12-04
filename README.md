@@ -128,6 +128,8 @@ deployment manifest.
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
+| `Payment__BaseUrl` | unset | Payment through the gateway on the platform network (`http://platform.traefik/ninjava-payments/`). Unset: the Payment client is not registered. |
+| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`), from `resource.kafka.bootstrapServers` in Shrine. Unset: nothing is published to or consumed from Kafka. |
 
 The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
 through the deployment's secret store, never in a committed file.
