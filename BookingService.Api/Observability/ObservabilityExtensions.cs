@@ -19,10 +19,9 @@ public static class ObservabilityExtensions
         {
             tracing
                 .AddAspNetCoreInstrumentation(options =>
-                    // Probes hit /health every few seconds. Compared by suffix because Traefik keeps
-                    // the /booking prefix of the gateway (PathBase).
-                    options.Filter = context =>
-                        context.Request.Path.Value?.EndsWith("/health", StringComparison.OrdinalIgnoreCase) != true)
+                    // Probes hit /health and /health/ready every few seconds. Compared by suffix because
+                    // Traefik keeps the /booking prefix of the gateway (PathBase).
+                    options.Filter = context => !IsProbe(context.Request.Path.Value))
                 // Npgsql's own ActivitySource, not EF Core's, so a query is not recorded twice.
                 .AddNpgsql()
                 .AddHttpClientInstrumentation();
@@ -45,4 +44,9 @@ public static class ObservabilityExtensions
 
         return services;
     }
+
+    private static bool IsProbe(string? path) =>
+        path is not null
+        && (path.EndsWith("/health", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/health/ready", StringComparison.OrdinalIgnoreCase));
 }

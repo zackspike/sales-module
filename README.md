@@ -71,7 +71,8 @@ booking-service/
 
 4. **Explore the API:**
    * Swagger UI will be available at: `http://localhost:<port>/swagger` (in Development mode).
-   * Health check endpoint: `GET /health` (returns `{ "status": "ok" }`).
+   * Health check endpoints: `GET /health` (liveness, returns `{ "status": "ok" }`) and `GET /health/ready`
+     (readiness: 503 while a configured PostgreSQL or Redis is unreachable, with the status of each one).
    * Root status endpoint: `GET /`.
 
 5. **Run the tests:**

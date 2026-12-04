@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
 using BookingService.Api.Endpoints;
+using BookingService.Api.Health;
 using BookingService.Api.Middleware;
 using BookingService.Api.Observability;
 using BookingService.Application;
@@ -76,7 +77,8 @@ builder.Services
     .AddApplication(
         builder.Configuration.GetSection("Purchase").Get<PurchaseSessionOptions>(),
         builder.Configuration.GetSection("Payment").Get<PaymentOptions>())
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    .AddReadinessChecks(builder.Configuration);
 
 var app = builder.Build();
 
@@ -126,8 +128,10 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
     .WithTags("System")
     .WithName("GetHealthStatus")
     .WithSummary("Health check probe")
-    .WithDescription("Liveness and readiness probe reporting service health.")
+    .WithDescription("Liveness probe: the process answers. Readiness, which checks PostgreSQL and Redis, is GET /health/ready.")
     .Produces(StatusCodes.Status200OK);
+
+app.MapReadiness();
 
 app.MapTicketEndpoints();
 

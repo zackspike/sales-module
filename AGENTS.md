@@ -173,7 +173,9 @@ API-specific configuration
 
 The API must not contain business rules.
 
-Standard endpoints include `GET /health` returning `{ "status": "ok" }` for health check and liveness/readiness probes.
+Standard endpoints include `GET /health` returning `{ "status": "ok" }` for the liveness probe, and `GET /health/ready`
+for the readiness probe: 503 while a configured PostgreSQL or Redis is unreachable. Kafka is not checked: while
+the broker is down, sales go on and their messages wait in the outbox.
 
 ### OpenAPI Contract Generation
 
@@ -241,7 +243,7 @@ for the business model and use cases.
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so `dotnet test` and `dotnet swagger tofile`
   need no collector. Spans carry no secrets or personal data: no headers, no cookies
   (`booking_buyer`, `purchaseId`), no email, name or payment token, and no db statement
-  parameters. `/health` is not recorded: probes would fill Tempo with nothing.
+  parameters. `/health` and `/health/ready` are not recorded: probes would fill Tempo with nothing.
 - **Open — EventService/VenueService integration:** PostgreSQL keeps a local `events`
   table (FK from `event_seats.EventId`) but no `VenueSeat` table (`VenueSeatId` and
   `ZoneId` are plain ids). This asymmetry is not a decision. Options:
