@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using BookingService.Application.Abstractions;
 using BookingService.Infrastructure.Persistence;
@@ -31,6 +32,11 @@ public sealed class PostgresTicketSoldOutbox : ITicketSoldOutbox
                 "ticketSold messages must be written inside the sale's transaction (ADR-003).");
         }
 
+        // The sale runs inside the purchase request's activity: store it so the relay can continue the trace even
+        // though it publishes later, in a background job with no ambient activity.
+        var activity = Activity.Current;
+        var traceContext = activity is { IdFormat: ActivityIdFormat.W3C };
+
         foreach (var message in messages)
         {
             var soldAtUtc = ToPostgresPrecision(message.SoldAtUtc);
@@ -41,6 +47,8 @@ public sealed class PostgresTicketSoldOutbox : ITicketSoldOutbox
                 OccurredAtUtc = soldAtUtc,
                 // The sales of one event reach consumers in order.
                 PartitionKey = message.EventId.ToString(),
+                TraceParent = traceContext ? activity!.Id : null,
+                TraceState = traceContext ? activity!.TraceStateString : null,
                 Payload = JsonSerializer.Serialize(
                     new TicketSoldData(
                         message.PurchaseId,

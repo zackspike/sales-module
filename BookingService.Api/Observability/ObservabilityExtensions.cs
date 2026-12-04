@@ -1,3 +1,4 @@
+using BookingService.Infrastructure.Messaging;
 using Npgsql;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -28,7 +29,9 @@ public static class ObservabilityExtensions
                     options.Filter = context => !IsProbe(context.Request.Path.Value))
                 // Npgsql's own ActivitySource, not EF Core's, so a query is not recorded twice.
                 .AddNpgsql()
-                .AddHttpClientInstrumentation();
+                .AddHttpClientInstrumentation()
+                // The outbox relay's producer spans: they continue the purchase trace in the background.
+                .AddSource(OutboxTelemetry.ActivitySourceName);
 
             // AddInfrastructure only registers IConnectionMultiplexer when Redis is configured, and
             // the instrumentation resolves it from the container.

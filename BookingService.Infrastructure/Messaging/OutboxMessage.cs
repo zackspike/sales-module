@@ -21,6 +21,16 @@ public sealed class OutboxMessage
     /// </summary>
     public string? PartitionKey { get; init; }
 
+    /// <summary>
+    /// W3C <c>traceparent</c> of the activity that wrote this message (the purchase), so the relay's producer span
+    /// continues that trace. Null when the message was written outside a trace, or before this column existed:
+    /// it is still published, starting a new trace.
+    /// </summary>
+    public string? TraceParent { get; init; }
+
+    /// <summary>W3C <c>tracestate</c> that travels with <see cref="TraceParent"/>; null when absent.</summary>
+    public string? TraceState { get; init; }
+
     /// <summary>When the broker confirmed the message; null while it is pending.</summary>
     public DateTime? PublishedAtUtc { get; set; }
 

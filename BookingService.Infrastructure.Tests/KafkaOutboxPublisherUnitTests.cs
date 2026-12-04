@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Tests.Support;
@@ -32,6 +33,69 @@ public class KafkaOutboxPublisherUnitTests
 
         // Kafka stamps it when it is published: retention must not count from when the sale happened.
         Assert.Equal(default, sent.Timestamp);
+    }
+
+    [Fact]
+    public async Task A_message_with_stored_trace_context_is_published_in_the_same_trace()
+    {
+        using var listener = ListenToOutbox();
+        using var publisher = Publisher();
+        const string traceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        const string traceState = "vendor=value";
+        var message = Message(partitionKey: "event-7", traceParent: traceParent, traceState: traceState);
+        Activity? producer = null;
+        _producers[0].OnProduce = _ => producer = Activity.Current;
+
+        await publisher.PublishAsync(message, CancellationToken.None);
+
+        Assert.NotNull(producer);
+        Assert.Equal(ActivityKind.Producer, producer.Kind);
+        Assert.Equal("4bf92f3577b34da6a3ce929d0e0e4736", producer.TraceId.ToHexString());
+        Assert.Equal("00f067aa0ba902b7", producer.ParentSpanId.ToHexString());
+        Assert.Equal("kafka", producer.GetTagItem("messaging.system"));
+        Assert.Equal("booking.ticketSold", producer.GetTagItem("messaging.destination.name"));
+        Assert.Equal("send", producer.GetTagItem("messaging.operation.type"));
+        Assert.Equal(message.Id.ToString(), producer.GetTagItem("messaging.message.id"));
+
+        var (_, sent) = Assert.Single(_producers.Single().Produced);
+        Assert.Equal(producer.Id, Header(sent, "traceparent"));
+        Assert.Equal(traceState, Header(sent, "tracestate"));
+    }
+
+    [Fact]
+    public async Task A_message_without_stored_context_is_published_in_a_new_trace()
+    {
+        using var listener = ListenToOutbox();
+        using var publisher = Publisher();
+        Activity? producer = null;
+        _producers[0].OnProduce = _ => producer = Activity.Current;
+
+        await publisher.PublishAsync(Message(), CancellationToken.None);
+
+        Assert.NotNull(producer);
+        Assert.Equal(ActivityKind.Producer, producer.Kind);
+        Assert.NotEqual(default, producer.TraceId);
+        Assert.Equal(default(ActivitySpanId), producer.ParentSpanId);
+        var (_, sent) = Assert.Single(_producers.Single().Produced);
+        Assert.Equal(producer.Id, Header(sent, "traceparent"));
+    }
+
+    [Fact]
+    public async Task A_malformed_stored_context_falls_back_to_a_new_trace_and_still_publishes()
+    {
+        using var listener = ListenToOutbox();
+        using var publisher = Publisher();
+        Activity? producer = null;
+        _producers[0].OnProduce = _ => producer = Activity.Current;
+
+        await publisher.PublishAsync(Message(traceParent: "not-a-traceparent"), CancellationToken.None);
+
+        Assert.NotNull(producer);
+        Assert.Equal(ActivityKind.Producer, producer.Kind);
+        Assert.NotEqual(default, producer.TraceId);
+        Assert.Equal(default(ActivitySpanId), producer.ParentSpanId);
+        var (_, sent) = Assert.Single(_producers.Single().Produced);
+        Assert.Equal(producer.Id, Header(sent, "traceparent"));
     }
 
     [Fact]
@@ -146,15 +210,32 @@ public class KafkaOutboxPublisherUnitTests
                 return producer;
             });
 
-    private static OutboxMessage Message(string? partitionKey = null) => new()
-    {
-        Id = Guid.NewGuid(),
-        Type = PostgresTicketSoldOutbox.TicketSoldType,
-        OccurredAtUtc = new DateTime(2026, 11, 16, 8, 7, 30, DateTimeKind.Utc),
-        Payload = """{"ticketCode":"TK-1"}""",
-        PartitionKey = partitionKey
-    };
+    private static OutboxMessage Message(
+        string? partitionKey = null,
+        string? traceParent = null,
+        string? traceState = null) => new()
+        {
+            Id = Guid.NewGuid(),
+            Type = PostgresTicketSoldOutbox.TicketSoldType,
+            OccurredAtUtc = new DateTime(2026, 11, 16, 8, 7, 30, DateTimeKind.Utc),
+            Payload = """{"ticketCode":"TK-1"}""",
+            PartitionKey = partitionKey,
+            TraceParent = traceParent,
+            TraceState = traceState
+        };
 
     private static string Header(Message<string?, byte[]> message, string name) =>
         Encoding.UTF8.GetString(message.Headers.GetLastBytes(name));
+
+    /// <summary>Lets the publisher create its producer span, which is what injects the headers.</summary>
+    private static ActivityListener ListenToOutbox()
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OutboxTelemetry.ActivitySourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
 }

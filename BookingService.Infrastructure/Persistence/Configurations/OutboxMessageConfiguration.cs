@@ -31,6 +31,14 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         builder.Property(m => m.PartitionKey)
             .HasMaxLength(100);
 
+        // W3C traceparent is 55 characters in version 00; leave room for future versions.
+        builder.Property(m => m.TraceParent)
+            .HasMaxLength(100);
+
+        // The W3C specification caps tracestate at 512 characters.
+        builder.Property(m => m.TraceState)
+            .HasMaxLength(512);
+
         builder.Property(m => m.LastError)
             .HasMaxLength(MaxLastErrorLength);
 
