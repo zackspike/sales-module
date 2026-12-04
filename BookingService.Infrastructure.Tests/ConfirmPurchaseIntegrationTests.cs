@@ -118,8 +118,6 @@ public sealed class ConfirmPurchaseIntegrationTests : IDisposable
         Assert.Equal(original.Count, replayed.Count);
         for (var i = 0; i < original.Count; i++)
         {
-            // Known gap outside T6: the handler stamps the sale with 100 ns precision and the replay reads it back
-            // from PostgreSQL (microseconds), so the two answers can differ below one microsecond.
             Assert.Equal(original[i], replayed[i]);
         }
 
