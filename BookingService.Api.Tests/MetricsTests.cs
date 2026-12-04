@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
 
@@ -89,12 +88,10 @@ public sealed class MetricsTests
             // strings would send it to PostgreSQL and Redis. The blanks below also cover
             // ConnectionStrings__Redis, which CI exports.
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration(configuration =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:DefaultConnection"] = null,
-                    ["ConnectionStrings:Redis"] = null
-                }));
+            // UseSetting, not ConfigureAppConfiguration: Program reads the connection strings while
+            // it registers services, before the factory applies its configuration callbacks.
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "");
+            builder.UseSetting("ConnectionStrings:Redis", "");
 
             builder.ConfigureServices(services =>
                 services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddInMemoryExporter(_exported)));

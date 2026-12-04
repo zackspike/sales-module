@@ -1,7 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 
 namespace BookingService.Api.Tests;
 
@@ -30,13 +29,11 @@ public sealed class PathBaseTests
         {
             // Not Development, and no connection strings: the in-memory stores, as in TracingTests.
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration(configuration =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PathBase"] = "/booking",
-                    ["ConnectionStrings:DefaultConnection"] = null,
-                    ["ConnectionStrings:Redis"] = null
-                }));
+            builder.UseSetting("PathBase", "/booking");
+            // UseSetting, not ConfigureAppConfiguration: Program reads the connection strings while
+            // it registers services, before the factory applies its configuration callbacks.
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "");
+            builder.UseSetting("ConnectionStrings:Redis", "");
         }
     }
 }
