@@ -241,7 +241,13 @@ for the business model and use cases.
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so `dotnet test` and `dotnet swagger tofile`
   need no collector. Spans carry no secrets or personal data: no headers, no cookies
   (`booking_buyer`, `purchaseId`), no email, name or payment token, and no db statement
-  parameters. `/health` is not recorded: probes would fill Tempo with nothing.
+  parameters. `/health` is not recorded: probes would fill Tempo with nothing, though
+  the metrics instrumentation has no filter and does measure it (one route label more).
+  Metrics leave through that same exporter, so there is no `/metrics` endpoint and
+  nothing for Alloy to scrape: default histogram buckets, exemplars `trace_based` so a
+  bucket opens its trace, and no counter of our own for requests per second, which is
+  `rate(http_server_request_duration_seconds_count[1m])`. Metric labels stay
+  low-cardinality: route templates and status codes, never event, seat or session ids.
 - **Open — EventService/VenueService integration:** PostgreSQL keeps a local `events`
   table (FK from `event_seats.EventId`) but no `VenueSeat` table (`VenueSeatId` and
   `ZoneId` are plain ids). This asymmetry is not a decision. Options:
