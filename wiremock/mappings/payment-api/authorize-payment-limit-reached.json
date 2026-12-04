@@ -1,0 +1,39 @@
+{
+  "name": "PATCH /authorize (simulated: attempt limit reached, token voided)",
+  "scenarioName": "payment-authorize",
+  "requiredScenarioState": "LimitReached",
+  "newScenarioState": "Void",
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/authorize",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      },
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$.cardDetails"
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.token",
+          "matches": ".+"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 429,
+    "bodyFileName": "payment-api/authorize-payment-void.json",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

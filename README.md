@@ -69,6 +69,30 @@ booking-service/
    * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
      `GET .../availability` reports `Reserved` for a locked seat.
 
+   **Payment mock:** Development points `Payment:BaseUrl` to the WireMock container of `docker-compose.yml`
+   (`http://localhost:3001/`). It answers `POST /init` and `PATCH /capture`, which Booking calls, and `PATCH /authorize`
+   (`{ cardDetails, token }` with an `Idempotency-Key` header), which the Frontend calls. `/capture` answers `409`
+   until `/authorize` has approved the token, so a purchase through the mock needs that call first. A test chooses
+   the results with `PUT http://localhost:3001/__admin/scenarios/{scenario}/state` and the body `{"state":"<state>"}`;
+   `POST /__admin/scenarios/reset` puts every scenario back in `Started`.
+
+   | Scenario | State | Effect |
+   |---|---|---|
+   | `payment-authorize` | `Started` (default) | Token pending: the next `/authorize` answers `200` `AUTHORIZED` and moves to `Authorized`. `/capture` answers `409`. |
+   | | `Declining` | `/authorize` answers `400` `DECLINED` and the token is kept: set `Started` again to approve the next attempt. `/capture` answers `409`. |
+   | | `LimitReached` | The next `/authorize` answers `429` `VOID` and moves to `Void`. |
+   | | `Authorized` | `/authorize` answers `200` again and `/capture` answers `200`. |
+   | | `Void` | `/authorize` answers `429` again and `/capture` answers `409`. |
+   | `payment-init` | `Unavailable`, `Timeout` | `/init` answers `503`, or after 15 s. |
+   | `payment-capture` | `NotAuthorized`, `Unavailable`, `Timeout` | `/capture` answers `409`, `503`, or after 15 s, whatever the token's state. |
+
+   For example, decline → approve → capture: set `Declining`, call `/authorize`, set `Started`, call `/authorize`
+   again with a new key, then capture. N declines → `429` → capture `409`: set `Declining`, call `/authorize` N
+   times, set `LimitReached`, call it once more, then capture. A network retry (same `Idempotency-Key`) gets the
+   same answer and leaves the state where it was, because each state answers the same way again. WireMock does
+   not store the keys, though: a retry sent after the test changed the state gets the new state's answer. The
+   state is global, not per token, so the mock follows one purchase at a time.
+
 4. **Explore the API:**
    * Swagger UI will be available at: `http://localhost:<port>/swagger` (in Development mode).
    * Health check endpoints: `GET /health` (liveness, returns `{ "status": "ok" }`) and `GET /health/ready`

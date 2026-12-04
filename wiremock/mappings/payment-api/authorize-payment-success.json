@@ -1,0 +1,39 @@
+{
+  "name": "PATCH /authorize (pending token: approved)",
+  "scenarioName": "payment-authorize",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "Authorized",
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/authorize",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      },
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$.cardDetails"
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.token",
+          "matches": ".+"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "payment-api/authorize-payment-authorized.json",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

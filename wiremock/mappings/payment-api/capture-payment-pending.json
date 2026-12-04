@@ -1,0 +1,24 @@
+{
+  "name": "PATCH /capture (token not AUTHORIZED yet: pending, declined or VOID)",
+  "priority": 3,
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/capture",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.token",
+          "matches": ".+"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 409
+  }
+}
