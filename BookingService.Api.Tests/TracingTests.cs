@@ -4,7 +4,6 @@ using System.Text.Json;
 using BookingService.Application.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Trace;
 
@@ -102,12 +101,11 @@ public sealed class TracingTests
             // connection strings would send it to PostgreSQL and Redis and run the dev-only
             // migration. The blanks below also cover ConnectionStrings__Redis, which CI exports.
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration(configuration =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:DefaultConnection"] = null,
-                    ["ConnectionStrings:Redis"] = null
-                }));
+            // UseSetting, not ConfigureAppConfiguration: Program reads the connection strings while
+            // it registers services, before the factory applies its configuration callbacks, so the
+            // host would reach the real Redis and answer this test's route from its seat cache.
+            builder.UseSetting("ConnectionStrings:DefaultConnection", "");
+            builder.UseSetting("ConnectionStrings:Redis", "");
 
             builder.ConfigureServices(services =>
             {
