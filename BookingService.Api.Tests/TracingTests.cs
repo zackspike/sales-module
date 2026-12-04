@@ -63,9 +63,11 @@ public sealed class TracingTests
         var client = host.CreateClient();
 
         var health = await client.GetAsync("/health");
+        var ready = await client.GetAsync("/health/ready");
         await client.GetAsync(FailingRoute);
 
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         // The request that did get recorded, so an empty pipeline cannot pass this test.
         ServerSpan(host);
         Assert.DoesNotContain(host.Exported, activity => activity.DisplayName.Contains("health", StringComparison.OrdinalIgnoreCase));
