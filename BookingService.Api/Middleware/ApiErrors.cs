@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace BookingService.Api.Middleware;
 
 /// <summary>
@@ -73,7 +75,7 @@ internal static class ApiErrors
                 StatusCode = statusCode,
                 Message = message,
                 Errors = errors,
-                TraceId = httpContext.TraceIdentifier
+                TraceId = Activity.Current?.TraceId.ToString() ?? httpContext.TraceIdentifier
             });
         }
     }
