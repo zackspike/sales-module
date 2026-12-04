@@ -1,4 +1,5 @@
 using BookingService.Application.Abstractions;
+using BookingService.Application.Purchases;
 using BookingService.Application.Purchases.Commands;
 using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Application.Tests.Purchases.Fakes;
@@ -94,6 +95,38 @@ public class StartPaymentHandlerTests
         Assert.Equal(0, sessions.SaveCalls);
     }
 
+    [Fact]
+    public async Task Session_with_less_time_left_than_the_payment_margin_is_expired_without_calling_payment()
+    {
+        // 5 s left with a 10 s margin: "Pagar" would answer 401, so no token is handed out (decision 24).
+        var startedAtUtc = DateTime.UtcNow - SessionDuration + TimeSpan.FromSeconds(5);
+        var session = SessionHolding(startedAtUtc, Guid.NewGuid());
+        var sessions = new FakePurchaseSessionStore(session);
+        var payment = new FakePaymentGateway { InitResult = new(PaymentCallStatus.Succeeded, "pay_tok_abc") };
+
+        var result = await Handler(sessions, payment, captureTimeout: TimeSpan.FromSeconds(10))
+            .HandleAsync(new(session.Id), CancellationToken.None);
+
+        Assert.Equal(StartPaymentStatus.SessionExpired, result.Status);
+        Assert.Equal(0, payment.InitCalls);
+        Assert.Null(session.PaymentToken);
+        Assert.Equal(0, sessions.SaveCalls);
+    }
+
+    [Fact]
+    public async Task Session_with_more_time_left_than_the_payment_margin_gets_its_token()
+    {
+        var startedAtUtc = DateTime.UtcNow - SessionDuration + TimeSpan.FromSeconds(30);
+        var session = SessionHolding(startedAtUtc, Guid.NewGuid());
+        var payment = new FakePaymentGateway { InitResult = new(PaymentCallStatus.Succeeded, "pay_tok_abc") };
+
+        var result = await Handler(new FakePurchaseSessionStore(session), payment, captureTimeout: TimeSpan.FromSeconds(10))
+            .HandleAsync(new(session.Id), CancellationToken.None);
+
+        Assert.Equal(StartPaymentStatus.Started, result.Status);
+        Assert.Equal(1, payment.InitCalls);
+    }
+
     [Theory]
     [InlineData(PaymentCallStatus.Unavailable, StartPaymentStatus.PaymentUnavailable)]
     [InlineData(PaymentCallStatus.TimedOut, StartPaymentStatus.PaymentTimeout)]
@@ -127,16 +160,23 @@ public class StartPaymentHandlerTests
     private static StartPaymentHandler Handler(
         FakePurchaseSessionStore sessions,
         FakePaymentGateway payment,
-        FakeEventSeatLockStore? locks = null) =>
-        new(sessions, locks ?? new FakeEventSeatLockStore(), payment);
+        FakeEventSeatLockStore? locks = null,
+        TimeSpan? captureTimeout = null) =>
+        new(
+            sessions,
+            locks ?? new FakeEventSeatLockStore(),
+            payment,
+            new PaymentOptions { CaptureTimeout = captureTimeout ?? TimeSpan.FromSeconds(10) });
 
-    private static PurchaseSession SessionHolding(params Guid[] eventSeatIds)
+    private static PurchaseSession SessionHolding(params Guid[] eventSeatIds) =>
+        SessionHolding(DateTime.UtcNow, eventSeatIds);
+
+    private static PurchaseSession SessionHolding(DateTime startedAtUtc, params Guid[] eventSeatIds)
     {
-        var nowUtc = DateTime.UtcNow;
-        var session = PurchaseSession.Start(EventId, "Juan Perez", "juan.perez@example.com", nowUtc, SessionDuration);
+        var session = PurchaseSession.Start(EventId, "Juan Perez", "juan.perez@example.com", startedAtUtc, SessionDuration);
         foreach (var eventSeatId in eventSeatIds)
         {
-            session.Hold(EventId, eventSeatId, 3, nowUtc);
+            session.Hold(EventId, eventSeatId, 3, startedAtUtc);
         }
 
         return session;
