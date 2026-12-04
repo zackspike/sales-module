@@ -66,7 +66,10 @@ public sealed class ConfirmPurchaseHandler
             });
         }
 
-        var nowUtc = DateTime.UtcNow;
+        // PostgreSQL keeps microseconds: the sale, the response and a replay read back from the database must share
+        // one value, so the sub-microsecond ticks are dropped before nowUtc is used.
+        var utcNow = DateTime.UtcNow;
+        var nowUtc = utcNow.AddTicks(-(utcNow.Ticks % TimeSpan.TicksPerMicrosecond));
 
         var purchase = await _sessions.GetAsync(command.PurchaseId, cancellationToken);
         if (purchase is null)
