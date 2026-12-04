@@ -59,7 +59,9 @@ To simulate a failure, set a scenario state with
 `PUT /__admin/scenarios/payment-capture/state` (`"NotAuthorized"`, `"Unavailable"` or `"Timeout"`);
 `POST /__admin/scenarios/reset` restores success. The success stubs are generated with
 `scripts/openapitowiremock.exe -i wiremock/specs/booking-payment-expectations.yml -o wiremock -name payment-api`
-from Booking's expectation of Payment, until Payment publishes its own spec. The Payment mock tests start
+from Booking's expectation of Payment, until Payment publishes its own spec. The scenario fields (states and priority) of
+`capture-payment-success.json` and the `authorize-payment-*` stubs are added by hand: regenerating overwrites them, so
+put them back afterwards. The Payment mock tests start
 their own WireMock container with Testcontainers.
 
 ## Architecture
