@@ -1,3 +1,4 @@
+using System.Net;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -61,19 +62,85 @@ public class EventServiceClientTests
         Assert.Equal([kept], events.Select(e => e.Id));
     }
 
-    [Fact]
-    public async Task An_unavailable_EventService_fails_the_load()
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task A_429_or_503_can_be_retried_after_its_Retry_After(HttpStatusCode status)
     {
-        var eventService = new FakeEventService { Unavailable = true };
+        var eventService = new FakeEventService { FailWith = status, RetryAfter = 7 };
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => ReadAllAsync(eventService));
+        var exception = await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService));
+
+        Assert.Equal(TimeSpan.FromSeconds(7), exception.RetryAfter);
     }
 
-    private static async Task<List<Domain.Events.Event>> ReadAllAsync(FakeEventService eventService)
+    [Fact]
+    public async Task A_503_without_Retry_After_can_be_retried()
     {
-        var client = new EventServiceClient(eventService.Client(), NullLogger<EventServiceClient>.Instance);
+        var eventService = new FakeEventService { FailWith = HttpStatusCode.ServiceUnavailable };
+
+        var exception = await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService));
+
+        Assert.Null(exception.RetryAfter);
+    }
+
+    [Fact]
+    public async Task A_gateway_timeout_can_be_retried()
+    {
+        var eventService = new FakeEventService { FailWith = HttpStatusCode.GatewayTimeout };
+
+        await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService));
+    }
+
+    [Fact]
+    public async Task A_request_that_times_out_can_be_retried()
+    {
+        var eventService = new FakeEventService { Delay = TimeSpan.FromSeconds(5) };
+        var httpClient = eventService.Client();
+        httpClient.Timeout = TimeSpan.FromMilliseconds(100);
+
+        await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService, httpClient));
+    }
+
+    [Fact]
+    public async Task An_unreachable_EventService_can_be_retried()
+    {
+        var eventService = new FakeEventService { Unreachable = true };
+
+        await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task Any_other_error_answer_is_not_to_be_retried(HttpStatusCode status)
+    {
+        var eventService = new FakeEventService { FailWith = status };
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => ReadAllAsync(eventService));
+
+        Assert.Equal(status, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task Stopping_while_waiting_is_not_a_failure_of_EventService()
+    {
+        var eventService = new FakeEventService { Delay = TimeSpan.FromSeconds(5) };
+        using var stopping = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => ReadAllAsync(eventService, cancellationToken: stopping.Token));
+    }
+
+    private static async Task<List<Domain.Events.Event>> ReadAllAsync(
+        FakeEventService eventService,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        var client = new EventServiceClient(httpClient ?? eventService.Client(), NullLogger<EventServiceClient>.Instance);
         var events = new List<Domain.Events.Event>();
-        await foreach (var @event in client.GetPublishedEventsAsync(CancellationToken.None))
+        await foreach (var @event in client.GetPublishedEventsAsync(cancellationToken))
         {
             events.Add(@event);
         }

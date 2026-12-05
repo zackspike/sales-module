@@ -18,13 +18,25 @@ public sealed class FakeEventService : HttpMessageHandler
     /// <summary>Summaries per page of the list; the real service caps the client's per_page at 100.</summary>
     public int PageSize { get; init; } = 100;
 
-    /// <summary>When true, every request answers 503.</summary>
-    public bool Unavailable { get; set; }
+    /// <summary>When set, every request answers this status (with <see cref="RetryAfter"/>, if set).</summary>
+    public HttpStatusCode? FailWith { get; set; }
+
+    /// <summary><c>Retry-After</c> in seconds of a <see cref="FailWith"/> answer.</summary>
+    public int? RetryAfter { get; set; }
+
+    /// <summary>When true, every request fails as if the service could not be reached.</summary>
+    public bool Unreachable { get; set; }
+
+    /// <summary>How long every request takes before it answers.</summary>
+    public TimeSpan Delay { get; set; }
 
     /// <summary>Events listed but answered 404 when read by id.</summary>
     public HashSet<Guid> Missing { get; } = [];
 
     public int ListCalls => Volatile.Read(ref _listCalls);
+
+    /// <summary>When each request of the list arrived.</summary>
+    public List<DateTime> ListCallTimes { get; } = [];
 
     public List<string> Requests { get; } = [];
 
@@ -38,7 +50,7 @@ public sealed class FakeEventService : HttpMessageHandler
 
     public HttpClient Client() => new(this, disposeHandler: false) { BaseAddress = BaseAddress };
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri!;
         lock (Requests)
@@ -50,11 +62,31 @@ public sealed class FakeEventService : HttpMessageHandler
         if (isList)
         {
             Interlocked.Increment(ref _listCalls);
+            lock (ListCallTimes)
+            {
+                ListCallTimes.Add(DateTime.UtcNow);
+            }
         }
 
-        if (Unavailable)
+        if (Delay > TimeSpan.Zero)
         {
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            await Task.Delay(Delay, cancellationToken);
+        }
+
+        if (Unreachable)
+        {
+            throw new HttpRequestException("Connection refused (event-service.test:80)");
+        }
+
+        if (FailWith is { } status)
+        {
+            var failure = new HttpResponseMessage(status) { Content = new StringContent("""{"error":"failed"}""") };
+            if (RetryAfter is { } seconds)
+            {
+                failure.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+            }
+
+            return failure;
         }
 
         List<(Guid Id, string Json)> events;
@@ -74,14 +106,14 @@ public sealed class FakeEventService : HttpMessageHandler
                 total_items = events.Count,
                 total_pages = (events.Count + PageSize - 1) / PageSize
             });
-            return Task.FromResult(Json(body));
+            return Json(body);
         }
 
         var id = Guid.Parse(uri.Segments[^1]);
         var match = events.LastOrDefault(e => e.Id == id);
-        return Task.FromResult(match.Json is null || Missing.Contains(id)
+        return match.Json is null || Missing.Contains(id)
             ? new HttpResponseMessage(HttpStatusCode.NotFound)
-            : Json(match.Json));
+            : Json(match.Json);
     }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)

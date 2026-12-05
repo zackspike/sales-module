@@ -31,14 +31,21 @@ public sealed class EventServiceClient
     /// <c>EventPublished</c> message is still in the topic, and applying it twice changes nothing.
     /// An event that cannot be read is logged and skipped, like a message that cannot be read.
     /// </summary>
-    /// <exception cref="HttpRequestException">EventService did not answer, or answered with an error.</exception>
+    /// <exception cref="EventServiceUnavailableException">
+    /// EventService did not answer in time, could not be reached, or answered 429, 503 or 504: retry later.
+    /// </exception>
+    /// <exception cref="HttpRequestException">EventService answered another error, which is not retried.</exception>
     public async IAsyncEnumerable<Event> GetPublishedEventsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         for (var page = 1; ; page++)
         {
-            var summaries = await _httpClient.GetFromJsonAsync<EventPage>(
-                    $"api/v1/events?page={page}&per_page={PageSize}", EventServiceEvent.Json, cancellationToken)
-                ?? throw new HttpRequestException($"EventService returned an empty body for page {page} of the events.");
+            EventPage summaries;
+            using (var pageResponse = await GetAsync(
+                $"api/v1/events?page={page}&per_page={PageSize}", allowNotFound: false, cancellationToken))
+            {
+                summaries = await pageResponse.Content.ReadFromJsonAsync<EventPage>(EventServiceEvent.Json, cancellationToken)
+                    ?? throw new JsonException($"EventService returned an empty body for page {page} of the events.");
+            }
 
             foreach (var summary in summaries.Items ?? [])
             {
@@ -48,13 +55,12 @@ public sealed class EventServiceClient
                     continue;
                 }
 
-                using var response = await _httpClient.GetAsync($"api/v1/events/{eventId}", cancellationToken);
+                using var response = await GetAsync($"api/v1/events/{eventId}", allowNotFound: true, cancellationToken);
                 if (response.StatusCode == HttpStatusCode.NotFound)
                 {
                     continue;
                 }
 
-                response.EnsureSuccessStatusCode();
                 Event? @event;
                 try
                 {
@@ -80,6 +86,57 @@ public sealed class EventServiceClient
                 yield break;
             }
         }
+    }
+
+    /// <summary>
+    /// GETs <paramref name="uri"/> and returns a successful response (or a 404 when <paramref name="allowNotFound"/>).
+    /// Sorts every failure into what EventService's contract lets a client retry (a timeout, 429 or 503; a 504 is the
+    /// gateway's timeout and an unreachable service gives no answer at all) and what it does not.
+    /// </summary>
+    private async Task<HttpResponseMessage> GetAsync(string uri, bool allowNotFound, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.GetAsync(uri, cancellationToken);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new EventServiceUnavailableException($"EventService did not answer {uri} in time.", null, exception);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode is null)
+        {
+            throw new EventServiceUnavailableException($"EventService could not be reached for {uri}.", null, exception);
+        }
+
+        if (response.IsSuccessStatusCode || (allowNotFound && response.StatusCode == HttpStatusCode.NotFound))
+        {
+            return response;
+        }
+
+        using (response)
+        {
+            var status = response.StatusCode;
+            if (status is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+            {
+                throw new EventServiceUnavailableException(
+                    $"EventService answered {(int)status} to {uri}.", RetryAfterOf(response));
+            }
+
+            throw new HttpRequestException($"EventService answered {(int)status} to {uri}.", null, status);
+        }
+    }
+
+    private static TimeSpan? RetryAfterOf(HttpResponseMessage response)
+    {
+        var wait = response.Headers.RetryAfter switch
+        {
+            { Delta: { } delta } => delta,
+            { Date: { } date } => date - DateTimeOffset.UtcNow,
+            _ => (TimeSpan?)null
+        };
+
+        return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
     }
 
     private sealed record EventPage(List<EventSummary?>? Items, int TotalPages);

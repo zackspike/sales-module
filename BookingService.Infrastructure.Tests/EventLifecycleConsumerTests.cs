@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using BookingService.Domain.Events;
 using BookingService.Infrastructure.EventService;
@@ -133,7 +134,7 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
     public async Task While_EventService_is_unavailable_nothing_is_consumed_and_the_load_is_retried()
     {
         var eventId = NewEventId();
-        _eventService.Unavailable = true;
+        _eventService.FailWith = HttpStatusCode.ServiceUnavailable;
         await ProduceAsync((eventId, EventJson.Message(eventId, 1)));
 
         await using var consumer = await StartAsync();
@@ -146,8 +147,50 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
         Assert.True(_eventService.ListCalls >= 3, "The consumer should keep retrying the load.");
         Assert.Null(await FindEventAsync(eventId));
 
-        _eventService.Unavailable = false;
+        _eventService.FailWith = null;
         await WaitForEventAsync(eventId, version: 1);
+    }
+
+    [Fact]
+    public async Task The_load_is_not_retried_before_EventService_s_Retry_After()
+    {
+        var eventId = NewEventId();
+        _eventService.FailWith = HttpStatusCode.ServiceUnavailable;
+        _eventService.RetryAfter = 1;
+        await ProduceAsync((eventId, EventJson.Message(eventId, 1)));
+
+        // The consumer's own backoff starts at 100 ms; EventService asks for 1 s.
+        await using var consumer = await StartAsync();
+        var deadline = DateTime.UtcNow + Timeout;
+        while (_eventService.ListCalls < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+
+        _eventService.FailWith = null;
+        await WaitForEventAsync(eventId, version: 1);
+
+        var calls = _eventService.ListCallTimes;
+        Assert.True(calls[1] - calls[0] >= TimeSpan.FromMilliseconds(950), $"Retried after {calls[1] - calls[0]}.");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task An_answer_to_the_load_that_cannot_be_retried_stops_the_consumer(HttpStatusCode status)
+    {
+        var eventId = NewEventId();
+        _eventService.FailWith = status;
+        await ProduceAsync((eventId, EventJson.Message(eventId, 1)));
+
+        await using var consumer = await StartAsync();
+        await consumer.Task.WaitAsync(Timeout);
+
+        // Given the chance, a running consumer would retry and then apply the message.
+        _eventService.FailWith = null;
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, _eventService.ListCalls);
+        Assert.Null(await FindEventAsync(eventId));
     }
 
     private Guid NewEventId()
@@ -205,6 +248,9 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
     /// <summary>Stops the consumer, which commits its offsets, and checks that its loop ended cleanly.</summary>
     private sealed class RunningConsumer(EventLifecycleConsumer consumer) : IAsyncDisposable
     {
+        /// <summary>The consumer's loop; it ends on its own only when the consumer stops for good.</summary>
+        public Task Task => consumer.ExecuteTask!;
+
         public async ValueTask DisposeAsync()
         {
             await consumer.StopAsync(CancellationToken.None);

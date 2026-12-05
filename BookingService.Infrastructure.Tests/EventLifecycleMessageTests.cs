@@ -78,10 +78,23 @@ public class EventLifecycleMessageTests
     }
 
     [Fact]
+    public void Text_limits_count_characters_as_EventService_and_Postgres_do_not_UTF16_units()
+    {
+        // 200 characters, 400 UTF-16 units: within EventService's 1-200 limit.
+        var name = Emojis(200);
+        Assert.Equal(400, name.Length);
+
+        Assert.Equal(name, Parse(EventJson.Message(EventId, 4, name))?.Name);
+        Assert.Null(Parse(EventJson.Message(EventId, 4, Emojis(201))));
+    }
+
+    [Fact]
     public void A_message_with_no_value_gives_no_event()
     {
         Assert.Null(EventLifecycleMessage.TryParse(null));
     }
+
+    internal static string Emojis(int count) => string.Concat(Enumerable.Repeat("\U0001F3B8", count));
 
     private static Event? Parse(string message) => EventLifecycleMessage.TryParse(Encoding.UTF8.GetBytes(message));
 

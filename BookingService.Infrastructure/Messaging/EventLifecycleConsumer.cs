@@ -19,20 +19,36 @@ namespace BookingService.Infrastructure.Messaging;
 /// </para>
 /// <para>
 /// An offset is stored only once its message was applied or dropped, so a message is never lost; a message that
-/// cannot be read is logged and skipped. Any other failure (broker, database, EventService) is logged and retried
-/// after <see cref="EventLifecycleOptions.RetryDelay"/>; the consumer never stops the host.
+/// cannot be read is logged and skipped. A message the database fails to store is read again after
+/// <see cref="EventLifecycleOptions.RetryDelay"/>. Any other failure (broker, or the load) starts over with
+/// exponential backoff and jitter from <see cref="EventLifecycleOptions.RetryDelay"/> up to <see cref="MaxRetryDelay"/>,
+/// and never sooner than EventService's <c>Retry-After</c>.
+/// </para>
+/// <para>
+/// EventService's contract allows retrying only a timeout, <c>429</c> or <c>503</c>. Any other error answer to the
+/// load (a wrong <c>EventService:BaseUrl</c> gets a <c>404</c>) is logged as critical and the consumer stops until
+/// the service restarts. The consumer never stops the host.
 /// </para>
 /// </summary>
 public sealed class EventLifecycleConsumer : BackgroundService
 {
     public const string ClientId = "booking-service-events-consumer";
 
+    /// <summary>The longest backoff between failed attempts, unless <see cref="EventLifecycleOptions.RetryDelay"/> is longer.</summary>
+    public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
+
     private static readonly TimeSpan KafkaTimeout = TimeSpan.FromSeconds(10);
+
+    // Task.Delay takes at most int.MaxValue milliseconds.
+    private static readonly TimeSpan LongestDelay = TimeSpan.FromMilliseconds(int.MaxValue);
 
     private readonly string _bootstrapServers;
     private readonly EventLifecycleOptions _options;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<EventLifecycleConsumer> _logger;
+
+    // Failed attempts in a row, for the backoff; reset once a consumer subscribes.
+    private int _failures;
 
     public EventLifecycleConsumer(
         string bootstrapServers,
@@ -59,7 +75,10 @@ public sealed class EventLifecycleConsumer : BackgroundService
                 using var consumer = BuildConsumer();
                 try
                 {
-                    await ConsumeAsync(consumer, stoppingToken);
+                    if (!await ConsumeAsync(consumer, stoppingToken))
+                    {
+                        return;
+                    }
                 }
                 finally
                 {
@@ -72,13 +91,14 @@ public sealed class EventLifecycleConsumer : BackgroundService
             }
             catch (Exception exception)
             {
-                _logger.LogError(
-                    exception,
-                    "Consuming {Topic} failed; retrying in {RetryDelay}.",
-                    _options.Topic,
-                    _options.RetryDelay);
+                var delay = RetryDelayFor(
+                    _failures++,
+                    _options.RetryDelay,
+                    (exception as EventServiceUnavailableException)?.RetryAfter,
+                    Random.Shared);
+                _logger.LogError(exception, "Consuming {Topic} failed; retrying in {RetryDelay}.", _options.Topic, delay);
 
-                if (!await DelayAsync(stoppingToken))
+                if (!await DelayAsync(delay, stoppingToken))
                 {
                     return;
                 }
@@ -86,14 +106,52 @@ public sealed class EventLifecycleConsumer : BackgroundService
         }
     }
 
-    private async Task ConsumeAsync(IConsumer<string?, byte[]> consumer, CancellationToken stoppingToken)
+    /// <summary>
+    /// How long to wait after <paramref name="failures"/> failed attempts in a row: exponential from
+    /// <paramref name="baseDelay"/> up to <see cref="MaxRetryDelay"/>, with equal jitter (half fixed, half random) so
+    /// instances that failed together do not all retry together, and never less than <paramref name="retryAfter"/>.
+    /// </summary>
+    internal static TimeSpan RetryDelayFor(int failures, TimeSpan baseDelay, TimeSpan? retryAfter, Random random)
+    {
+        var cap = baseDelay > MaxRetryDelay ? baseDelay : MaxRetryDelay;
+        var ceiling = Math.Min(
+            baseDelay.TotalMilliseconds * Math.Pow(2, Math.Min(failures, 30)),
+            cap.TotalMilliseconds);
+        var delay = TimeSpan.FromMilliseconds((ceiling / 2) + (random.NextDouble() * ceiling / 2));
+
+        if (retryAfter is { } wait && wait > delay)
+        {
+            delay = wait;
+        }
+
+        return delay > LongestDelay ? LongestDelay : delay;
+    }
+
+    /// <summary>Returns false when the consumer must stop: the host is stopping, or the load cannot be retried.</summary>
+    private async Task<bool> ConsumeAsync(IConsumer<string?, byte[]> consumer, CancellationToken stoppingToken)
     {
         if (NeedsInitialLoad(consumer))
         {
-            await LoadFromEventServiceAsync(stoppingToken);
+            try
+            {
+                await LoadFromEventServiceAsync(stoppingToken);
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode is { } status)
+            {
+                _logger.LogCritical(
+                    exception,
+                    "EventService answered {StatusCode} to the load that must precede {Topic}. EventService's contract "
+                    + "does not allow retrying it, so {Topic} is not consumed until the service restarts. "
+                    + "Check EventService:BaseUrl.",
+                    (int)status,
+                    _options.Topic,
+                    _options.Topic);
+                return false;
+            }
         }
 
         consumer.Subscribe(_options.Topic);
+        _failures = 0;
         while (true)
         {
             ConsumeResult<string?, byte[]> result;
@@ -110,9 +168,9 @@ public sealed class EventLifecycleConsumer : BackgroundService
                     exception.Error.Code,
                     exception.Error.Reason,
                     _options.RetryDelay);
-                if (!await DelayAsync(stoppingToken))
+                if (!await DelayAsync(_options.RetryDelay, stoppingToken))
                 {
-                    return;
+                    return false;
                 }
 
                 continue;
@@ -133,9 +191,9 @@ public sealed class EventLifecycleConsumer : BackgroundService
                     result.Offset.Value,
                     _options.RetryDelay);
                 consumer.Seek(result.TopicPartitionOffset);
-                if (!await DelayAsync(stoppingToken))
+                if (!await DelayAsync(_options.RetryDelay, stoppingToken))
                 {
-                    return;
+                    return false;
                 }
 
                 continue;
@@ -258,12 +316,12 @@ public sealed class EventLifecycleConsumer : BackgroundService
         }
     }
 
-    /// <summary>Waits <see cref="EventLifecycleOptions.RetryDelay"/>; false if the host is stopping.</summary>
-    private async Task<bool> DelayAsync(CancellationToken stoppingToken)
+    /// <summary>Waits <paramref name="delay"/>; false if the host is stopping.</summary>
+    private static async Task<bool> DelayAsync(TimeSpan delay, CancellationToken stoppingToken)
     {
         try
         {
-            await Task.Delay(_options.RetryDelay, stoppingToken);
+            await Task.Delay(delay, stoppingToken);
             return true;
         }
         catch (OperationCanceledException)

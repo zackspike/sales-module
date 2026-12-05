@@ -69,8 +69,9 @@ internal sealed record EventServiceEvent(
             zones);
     }
 
+    // EventService and Postgres both count characters (code points), not UTF-16 units: an emoji counts once.
     private static bool IsStorable(string? text) =>
-        text is not null && text.Length <= EventConfiguration.MaxTextLength;
+        text is not null && text.EnumerateRunes().Count() <= EventConfiguration.MaxTextLength;
 }
 
 internal sealed record EventServiceSalesWindow(DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
