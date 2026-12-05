@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using BookingService.Api.Contracts;
 using BookingService.Api.Middleware;
+using BookingService.Api.RateLimiting;
 using BookingService.Application.Purchases.Commands;
 using Microsoft.AspNetCore.Mvc;
 
@@ -19,9 +20,11 @@ public static class PurchaseEndpoints
             .WithTags("Purchase")
             .WithName("StartPurchase")
             .WithSummary("Start a purchase")
-            .WithDescription("Creates the purchase session for an event and sets the purchase cookie (HttpOnly), which carries the purchaseId and expires with the session. Held seats expire at the same time.")
+            .WithDescription("Creates the purchase session for an event and sets the purchase cookie (HttpOnly), which carries the purchaseId and expires with the session. Held seats expire at the same time. Limited per client IP: over the limit it answers 429 with a Retry-After header.")
+            .RequireRateLimiting(PurchaseRateLimit.PolicyName)
             .Produces<StartedPurchaseResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests)
             .Produces<ErrorResponse>(StatusCodes.Status500InternalServerError);
 
         app.MapPost("/startpayment", StartPayment)
@@ -62,6 +65,7 @@ public static class PurchaseEndpoints
     /// <param name="cancellationToken">Token cancelled when the HTTP request is aborted.</param>
     /// <response code="201">Session created; the purchase cookie is set.</response>
     /// <response code="400">VALIDATION_FAILED: eventId empty; name empty or too long; email empty, invalid or too long.</response>
+    /// <response code="429">TOO_MANY_REQUESTS: this client IP started too many purchases; retry after Retry-After seconds.</response>
     /// <response code="500">Unhandled server error captured by global exception middleware.</response>
     private static async Task<IResult> StartPurchase(
         StartPurchaseRequest request,

@@ -19,5 +19,6 @@ public static class ErrorCodes
     public const string IdempotencyKeyConflict = "IDEMPOTENCY_KEY_CONFLICT";
     public const string PaymentUnavailable = "PAYMENT_UNAVAILABLE";
     public const string PaymentTimeout = "PAYMENT_TIMEOUT";
+    public const string TooManyRequests = "TOO_MANY_REQUESTS";
     public const string InternalError = "INTERNAL_ERROR";
 }
