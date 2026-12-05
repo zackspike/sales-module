@@ -48,7 +48,8 @@ advisory lock publishes in each cycle, so that order holds. A message counts as 
 it (`acks=all`); consumers that subscribe later still read it from the topic. The Kafka timestamp is the publication
 time, not `occurredAt`, so a late backlog is not removed early by topic retention.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
-fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats.
+fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats. It has no
+`IPurchaseSaleRepository`, so in Development (`ValidateOnBuild`) the Api needs PostgreSQL to start.
 
 The Payment client is registered only when `Payment:BaseUrl` is set; payment is never faked in-process.
 Development points it to the WireMock mock of `docker-compose.yml` (`http://localhost:3001/`), whose
@@ -222,7 +223,9 @@ for the business model and use cases.
   inconsistency (e.g. an event seat whose venue seat is missing from the catalog),
   not a client error. Only `ArgumentException` maps to 400.
 - **The purchase is identified only by the `purchaseId` cookie:** `POST /purchase` issues
-  it (HttpOnly, Secure, SameSite=Strict, Path=/) and it expires with the session. No
+  it (HttpOnly, Secure, SameSite=Strict, Path = the request's `PathBase`: `/booking`
+  through the gateway, whose `/` is reserved, and `/` on the internal domain and locally)
+  and it expires with the session. No
   endpoint takes `purchaseId` in the route or body, so holding, releasing and paying
   always act on the caller's own purchase. A missing or malformed cookie is an expired
   session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
