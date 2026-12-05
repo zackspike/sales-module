@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases;
@@ -22,6 +23,8 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
     private readonly DbContextOptions<BookingDbContext> _options;
     private readonly KafkaFixture _kafka;
     private readonly PostgresTestData _data;
+    private const string PurchaseActivitySourceName = "BookingService.Tests.Purchase";
+
     private readonly CopyingPurchaseSessionStore _sessions = new();
     private readonly KafkaOptions _topics = new() { TopicPrefix = $"booking.{Guid.NewGuid():N}." };
 
@@ -75,6 +78,39 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
             Assert.Equal(ticket.HolderEmail, data.GetProperty("holderEmail").GetString());
             Assert.Equal(ticket.SoldAtUtc, data.GetProperty("soldAt").GetDateTime().ToUniversalTime(), TimeSpan.FromMilliseconds(1));
         }
+    }
+
+    [Fact]
+    public async Task The_purchase_trace_reaches_the_published_message_header()
+    {
+        using var listener = ListenTo(OutboxTelemetry.ActivitySourceName, PurchaseActivitySourceName);
+        using var purchaseSource = new ActivitySource(PurchaseActivitySourceName);
+        var (eventId, seats) = _data.SeedEvent(2);
+        var purchase = await SessionAsync(eventId, seats);
+
+        string traceParent;
+        using (var purchaseActivity = purchaseSource.StartActivity("purchase"))
+        {
+            Assert.NotNull(purchaseActivity);
+            traceParent = purchaseActivity.Id!;
+            Assert.Equal(
+                ConfirmPurchaseStatus.Purchased,
+                (await PayAsync(purchase.Id, PaymentCallStatus.Succeeded)).Status);
+        }
+
+        // The sale stored the purchase's context with each message, even though the relay runs later.
+        var outbox = await PendingOrPublishedAsync();
+        Assert.Equal(2, outbox.Count);
+        Assert.All(outbox, message => Assert.Equal(traceParent, message.TraceParent));
+
+        using var publisher = Publisher();
+        Assert.Equal(2, await Relay(publisher).RelayPendingAsync(CancellationToken.None));
+
+        var traceId = traceParent.Split('-')[1];
+        var delivered = await _kafka.ConsumeAsync(Topic, expected: 2);
+        Assert.Equal(2, delivered.Count);
+        Assert.All(delivered, result =>
+            Assert.Equal(traceId, KafkaFixture.Header(result, "traceparent").Split('-')[1]));
     }
 
     [Fact]
@@ -140,6 +176,18 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
 
     private KafkaOutboxPublisher Publisher() =>
         new(_kafka.BootstrapServers, _topics, TimeSpan.FromSeconds(10), NullLogger<KafkaOutboxPublisher>.Instance);
+
+    /// <summary>Lets the test start a purchase activity and the publisher start its producer span.</summary>
+    private static ActivityListener ListenTo(params string[] sourceNames)
+    {
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = source => sourceNames.Contains(source.Name),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
 
     private OutboxRelay Relay(IOutboxPublisher publisher, OutboxOptions? options = null)
     {

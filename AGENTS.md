@@ -47,6 +47,8 @@ order (in commit order, which can differ from `soldAt`). With several instances 
 advisory lock publishes in each cycle, so that order holds. A message counts as published once the broker confirms
 it (`acks=all`); consumers that subscribe later still read it from the topic. The Kafka timestamp is the publication
 time, not `occurredAt`, so a late backlog is not removed early by topic retention.
+Besides `messageId`, `type` and `content-type`, each message carries the W3C `traceparent` (and `tracestate` when
+present) of the relay's producer span, which continues the purchase's trace; a consumer that extracts them joins it.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats.
 

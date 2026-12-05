@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
@@ -69,20 +70,17 @@ public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
     public async Task PublishAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
         var producer = Volatile.Read(ref _producer);
+        var topic = _options.TopicPrefix + message.Type;
+        using var activity = StartProducerActivity(message, topic);
         try
         {
             await producer.ProduceAsync(
-                _options.TopicPrefix + message.Type,
+                topic,
                 new Message<string?, byte[]>
                 {
                     Key = message.PartitionKey,
                     Value = OutboxEnvelope.Serialize(message),
-                    Headers = new Headers
-                    {
-                        { "messageId", Encoding.UTF8.GetBytes(message.Id.ToString()) },
-                        { "type", Encoding.UTF8.GetBytes(message.Type) },
-                        { "content-type", "application/json"u8.ToArray() }
-                    }
+                    Headers = HeadersOf(message, activity)
                 },
                 cancellationToken);
         }
@@ -94,6 +92,54 @@ public sealed class KafkaOutboxPublisher : IOutboxPublisher, IDisposable
     }
 
     public void Dispose() => Volatile.Read(ref _producer).Dispose();
+
+    /// <summary>
+    /// Continues the trace stored with the message, or starts a new root for a message written before the
+    /// <c>TraceParent</c> column existed (or outside a trace). Returns null when no listener is registered, in which
+    /// case the message is published without a trace.
+    /// </summary>
+    private static Activity? StartProducerActivity(OutboxMessage message, string topic)
+    {
+        var activity = !string.IsNullOrWhiteSpace(message.TraceParent)
+            && ActivityContext.TryParse(message.TraceParent, message.TraceState, isRemote: true, out var parent)
+                ? OutboxTelemetry.ActivitySource.StartActivity($"{topic} send", ActivityKind.Producer, parent)
+                : OutboxTelemetry.ActivitySource.StartActivity($"{topic} send", ActivityKind.Producer);
+
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.system", "kafka");
+            activity.SetTag("messaging.destination.name", topic);
+            activity.SetTag("messaging.operation.type", "send");
+            activity.SetTag("messaging.message.id", message.Id.ToString());
+        }
+
+        return activity;
+    }
+
+    /// <summary>
+    /// The message headers, including the producer span's W3C context so consumers continue the same trace. Only
+    /// <c>traceparent</c>/<c>tracestate</c> travel: never baggage, so nothing personal leaks from an ambient activity.
+    /// </summary>
+    private static Headers HeadersOf(OutboxMessage message, Activity? activity)
+    {
+        var headers = new Headers
+        {
+            { "messageId", Encoding.UTF8.GetBytes(message.Id.ToString()) },
+            { "type", Encoding.UTF8.GetBytes(message.Type) },
+            { "content-type", "application/json"u8.ToArray() }
+        };
+
+        if (activity is { IdFormat: ActivityIdFormat.W3C, Id: { } traceParent })
+        {
+            headers.Add("traceparent", Encoding.UTF8.GetBytes(traceParent));
+            if (!string.IsNullOrEmpty(activity.TraceStateString))
+            {
+                headers.Add("tracestate", Encoding.UTF8.GetBytes(activity.TraceStateString));
+            }
+        }
+
+        return headers;
+    }
 
     internal ProducerConfig CreateConfig() => new()
     {
