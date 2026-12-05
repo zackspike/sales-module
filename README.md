@@ -162,6 +162,24 @@ deployment manifest.
 The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
 through the deployment's secret store, never in a committed file.
 
+## Business Metrics
+
+The booking flow's counters (meter `BookingService`, exported over OTLP with the HTTP and runtime metrics). Each counts
+one use-case call and is labelled only by `status`, the use case's result enum; Prometheus adds `_total`.
+
+| Metric | Use case | `status` values |
+|---|---|---|
+| `booking.purchase_sessions` | `POST /purchase` | `StartPurchaseStatus` (`Started`, `Invalid`) |
+| `booking.seat.reservations` | hold a seat | `HoldSeatStatus` (`Held`, `AlreadySold`, `HeldByAnotherPurchase`, `SeatLimitReached`, …) |
+| `booking.seat.releases` | release a held seat | `ReleaseHeldSeatStatus` |
+| `booking.payments` | `/startpayment` | `StartPaymentStatus` (`Started`, `PaymentUnavailable`, `PaymentTimeout`, …) |
+| `booking.purchases` | `/purchase/pay` | `ConfirmPurchaseStatus` (`Purchased`, `Replayed`, `AlreadySold`, `IdempotencyKeyConflict`, …) |
+| `booking.post_commit_store_failures` | after a paid sale | label `store`: `purchase session`, `seat lock`, `event seats cache` |
+
+Expired sessions show up as `status="SessionExpired"` on the use case that found them. Each use case also opens a span
+(`StartPurchase`, `HoldSeat`, `ReleaseHeldSeat`, `StartPayment`, `ConfirmPurchase`) under the HTTP span, tagged with
+`status` and, where the request has them, `booking.event.id` and `booking.event_seat.id`.
+
 ---
 
 ## Branch Strategy
