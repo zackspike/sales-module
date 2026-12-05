@@ -152,10 +152,10 @@ deployment manifest.
 | `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
 | `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`; in Shrine, `resource.kafka.bootstrapServers`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox and the consumer that copies EventService's `events.lifecycle` into the `events` table. Unset: messages wait in `outbox_messages` and no event is received. |
 | `Kafka__TopicPrefix` | `booking.` | Each message goes to the topic `{TopicPrefix}{type}` (`booking.ticketSold`). ASCII letters, digits, `.`, `_` and `-` only. |
-| `EventService__BaseUrl` | unset | EventService's public endpoints, from which the consumer loads the published events on the group's first start or after a stop longer than the topic's 7-day retention. Required when `ConnectionStrings__Kafka` and PostgreSQL are set: the API does not start without it. |
+| `EventService__BaseUrl` | unset | EventService's public endpoints, from which the consumer loads the published events on the group's first start or after a stop longer than the topic's 7-day retention. Required when `ConnectionStrings__Kafka` and PostgreSQL are set: the API does not start without it. The load is retried only on a timeout, `429` or `503` (EventService's contract); any other answer, such as the `404` of a wrong URL, stops the consumer until the API restarts. |
 | `EventLifecycle__Topic` | `events.lifecycle` | EventService's topic. ASCII letters, digits, `.`, `_` and `-` only. |
 | `EventLifecycle__GroupId` | `booking-service` | Consumer group of the topic, as EventService's contract gives it. |
-| `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before retrying after a failure (broker, database or EventService). Must be positive. |
+| `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before reading again a message the database failed to store, and the first backoff after a broker or EventService failure: it doubles, with jitter, up to 5 minutes, and never ends before EventService's `Retry-After`. Must be positive. |
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
