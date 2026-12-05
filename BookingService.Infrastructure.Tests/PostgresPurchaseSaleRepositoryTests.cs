@@ -512,14 +512,15 @@ public sealed class PostgresPurchaseSaleRepositoryTests : IDisposable
     {
         var @event = new Event(
             Guid.NewGuid(),
+            1,
             "Outbox test",
-            Guid.NewGuid(),
             "Test Artist",
             Guid.NewGuid(),
-            "Test Venue",
+            1,
             DateTime.UtcNow,
             DateTime.UtcNow.AddDays(-1),
-            DateTime.UtcNow.AddDays(1));
+            DateTime.UtcNow.AddDays(1),
+            []);
 
         var venueSeats = InMemoryVenueSeatCatalog.DefaultVenueSeats.Take(totalSeats).ToList();
         var eventSeats = EventInventoryFactory.GenerateEventSeats(@event.Id, venueSeats);
