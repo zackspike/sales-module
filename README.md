@@ -142,16 +142,22 @@ deployment manifest.
 | Variable | Default | Purpose |
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
 | `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
 | `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
 | `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
-| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox. Unset: messages wait in `outbox_messages`. |
+| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`; in Shrine, `resource.kafka.bootstrapServers`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox. Unset: messages wait in `outbox_messages`. |
 | `Kafka__TopicPrefix` | `booking.` | Each message goes to the topic `{TopicPrefix}{type}` (`booking.ticketSold`). ASCII letters, digits, `.`, `_` and `-` only. |
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
+| `Payment__BaseUrl` | unset | Payment through the gateway on the platform network (`http://platform.traefik/ninjava-payments/`). Development points it to the WireMock mock (`http://localhost:3001/`). Unset: the Payment client is not registered. |
+| `Payment__InitTimeout` | `00:00:05` | How long Booking waits for Payment's `/init`. |
+| `Payment__CaptureTimeout` | `00:00:10` | How long Booking waits for each `/capture`. Must be positive. |
+| `Payment__CaptureAttempts` | `1` | Capture timeouts the payment margin covers: below `CaptureTimeout × CaptureAttempts` of session time left, `/startpayment` and "Pagar" answer `401`. Must be positive. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP collector for traces and metrics (Alloy in Shrine). Unset: nothing is exported. The other standard `OTEL_*` variables (`OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) apply as usual. |
 
 The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
 through the deployment's secret store, never in a committed file.
