@@ -1,4 +1,5 @@
 using BookingService.Domain.EventSeats;
+using BookingService.Domain.Purchases;
 using BookingService.Infrastructure.Persistence;
 
 namespace BookingService.Infrastructure.Tests;
@@ -35,12 +36,10 @@ public class InMemoryEventSeatRepositoryTests
         var before = await _repository.GetByEventAsync(RockFestId, CancellationToken.None);
         var seat = before.First();
 
-        await _repository.SellOnceAsync(
-            Guid.NewGuid(),
-            RockFestId,
-            seat.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
+        var nowUtc = DateTime.UtcNow;
+        var purchase = PurchaseSession.Start(RockFestId, "Jane Doe", "jane@example.com", nowUtc, TimeSpan.FromMinutes(10));
+        purchase.Hold(RockFestId, seat.Id, maxSeats: 1, nowUtc);
+        seat.Sell(purchase, nowUtc);
 
         var after = await _repository.GetByEventAsync(RockFestId, CancellationToken.None);
 
@@ -59,117 +58,4 @@ public class InMemoryEventSeatRepositoryTests
         Assert.Null(await _repository.GetByIdAsync(Guid.NewGuid(), seat.Id, CancellationToken.None));
     }
 
-    [Fact]
-    public async Task SellOnce_sells_a_seat_and_issues_its_ticket()
-    {
-        var seat = (await _repository.GetByEventAsync(RockFestId, CancellationToken.None)).First();
-        var key = Guid.NewGuid();
-
-        var outcome = await _repository.SellOnceAsync(
-            key,
-            RockFestId,
-            seat.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-
-        Assert.False(outcome.Replayed);
-        Assert.NotNull(outcome.Sale);
-        Assert.Same(seat, outcome.Sale!.Seat);
-        Assert.Equal(EventSeatStatus.Sold, seat.Status);
-        Assert.Equal("Jane Doe", outcome.Sale.Ticket.HolderName);
-        Assert.Equal("jane@example.com", outcome.Sale.Ticket.HolderEmail);
-        Assert.Equal(seat.Id, outcome.Sale.Ticket.EventSeatId);
-
-        var remembered = await _repository.GetSaleByIdempotencyKeyAsync(
-            key,
-            RockFestId,
-            seat.Id,
-            CancellationToken.None);
-        Assert.NotNull(remembered);
-        Assert.Same(outcome.Sale!.Ticket, remembered!.Ticket);
-    }
-
-    [Fact]
-    public async Task Sale_is_found_by_its_ticket_code()
-    {
-        var seat = (await _repository.GetByEventAsync(RockFestId, CancellationToken.None)).First();
-        var outcome = await _repository.SellOnceAsync(
-            Guid.NewGuid(),
-            RockFestId,
-            seat.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-
-        var found = await _repository.GetSaleByTicketCodeAsync(outcome.Sale!.Ticket.TicketCode, CancellationToken.None);
-
-        Assert.NotNull(found);
-        Assert.Same(seat, found.Seat);
-        Assert.Same(outcome.Sale.Ticket, found.Ticket);
-        Assert.Null(await _repository.GetSaleByTicketCodeAsync("TK-unknown", CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Same_key_replays_the_original_sale()
-    {
-        var first = (await _repository.GetByEventAsync(RockFestId, CancellationToken.None)).First();
-        var second = (await _repository.GetByEventAsync(RockFestId, CancellationToken.None)).Skip(1).First();
-        var key = Guid.NewGuid();
-
-        await _repository.SellOnceAsync(
-            key,
-            RockFestId,
-            first.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-        var outcome = await _repository.SellOnceAsync(
-            key,
-            RockFestId,
-            second.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-
-        Assert.True(outcome.Replayed);
-        Assert.NotNull(outcome.Sale);
-        Assert.Equal(first.Id, outcome.Sale!.Seat.Id);
-        Assert.Equal(EventSeatStatus.Available, second.Status);
-    }
-
-    [Fact]
-    public async Task SellOnce_on_unknown_seat_returns_null_sale()
-    {
-        var outcome = await _repository.SellOnceAsync(
-            Guid.NewGuid(),
-            RockFestId,
-            Guid.NewGuid(),
-            s => s.Sell("Jane", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-
-        Assert.False(outcome.Replayed);
-        Assert.Null(outcome.Sale);
-    }
-
-    [Fact]
-    public async Task Seat_can_only_be_sold_once()
-    {
-        var seat = (await _repository.GetByEventAsync(RockFestId, CancellationToken.None)).First();
-
-        await _repository.SellOnceAsync(
-            Guid.NewGuid(),
-            RockFestId,
-            seat.Id,
-            s => s.Sell("Jane Doe", "jane@example.com", DateTime.UtcNow),
-            CancellationToken.None);
-
-        async Task SellAgain()
-        {
-            await _repository.SellOnceAsync(
-                Guid.NewGuid(),
-                RockFestId,
-                seat.Id,
-                s => s.Sell("John", "john@example.com", DateTime.UtcNow),
-                CancellationToken.None);
-        }
-
-        await Assert.ThrowsAsync<EventSeatAlreadySoldException>(SellAgain);
-    }
 }

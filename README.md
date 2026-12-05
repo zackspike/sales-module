@@ -61,11 +61,13 @@ booking-service/
    Without `ConnectionStrings:Kafka` (not set in Development; e.g. `localhost:9092`) the outbox relay does not run and
    `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
 
-   **Purchase flow:** a seat must be reserved before it is bought.
-   * `POST /events/{eventId}/tickets/{ticketId}/reserve` locks the seat for the buyer's email for 10 minutes
-     (Redis key `booking:seat-lock:{ticketId}`, atomic Lua scripts). The same email renews it; another email gets 409.
-   * `POST /events/{eventId}/tickets/{ticketId}/purchase` (with `X-Idempotency-Key`) requires that reservation (403 otherwise).
-     Used keys are answered from Redis for 10 minutes before touching the database; after the sale the lock is released.
+   **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
+   * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
+   * `POST /events/{eventId}/tickets/{ticketId}/reserve` holds a seat for the purchase (Redis key
+     `booking:seat-lock:{ticketId}`, atomic Lua scripts) until the session expires; another purchase gets 409.
+     `.../release` gives it back.
+   * `POST /startpayment` gets the Payment token; `POST /purchase/pay` (with `Idempotency-Key`) sells every held seat
+     and captures the payment. The same key returns the same tickets.
    * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
      `GET .../availability` reports `Reserved` for a locked seat.
 
@@ -145,7 +147,7 @@ deployment manifest.
 | `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
-| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `purchaseId` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
 | `ForwardedHeaders__KnownNetworks__0`, `__1`, … | unset | Networks (CIDR) whose `X-Forwarded-For` is trusted: the gateway's (Traefik). Loopback is always trusted; from any other sender the header is ignored. Unset behind the gateway: every client gets the gateway's IP and all share one purchase rate limit. |
 | `RateLimit__Purchase__PermitLimit` | `10` | `POST /purchase` calls one client IP may make per window; over it, `429` `TOO_MANY_REQUESTS` with `Retry-After`. Counted per instance. Must be positive. |
 | `RateLimit__Purchase__Window` | `00:01:00` | Length of that fixed window. Must be positive. |

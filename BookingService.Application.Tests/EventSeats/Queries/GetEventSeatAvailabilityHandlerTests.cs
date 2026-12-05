@@ -25,7 +25,7 @@ public class GetEventSeatAvailabilityHandlerTests
         var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
         if (sold)
         {
-            seat.Sell("Jane", "jane@example.com", DateTime.UtcNow);
+            seat.Sell(TestPurchases.Holding(seat), DateTime.UtcNow);
         }
 
         var locks = new FakeEventSeatLockStore();

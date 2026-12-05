@@ -5,23 +5,10 @@ namespace BookingService.Infrastructure.Caching;
 
 /// <summary>
 /// Null Object pattern implementation used when Redis is not configured: every lookup misses,
-/// so handlers fall back to the durable repository as the source of truth for availability and idempotency.
+/// so handlers fall back to the durable repository as the source of truth for availability.
 /// </summary>
-public sealed class NoCache : IIdempotencyStore, IEventSeatsCache
+public sealed class NoCache : IEventSeatsCache
 {
-    public Task<IdempotencyRecord?> GetIdempotencyRecordAsync(
-        Guid idempotencyKey,
-        CancellationToken cancellationToken) => Task.FromResult<IdempotencyRecord?>(null);
-
-    public Task RememberAsync(
-        Guid idempotencyKey,
-        IdempotencyRecord record,
-        TimeSpan retention,
-        CancellationToken cancellationToken)
-    {
-        return Task.CompletedTask;
-    }
-
     public Task<IReadOnlyList<EventSeatAvailability>?> GetAsync(
         Guid eventId,
         CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<EventSeatAvailability>?>(null);
