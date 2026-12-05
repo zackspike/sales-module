@@ -1,0 +1,4 @@
+{
+  "token": "{{jsonPath request.body '$.token'}}",
+  "status": "VOID"
+}

@@ -1,0 +1,38 @@
+{
+  "name": "PATCH /authorize (simulated: card declined, token kept)",
+  "scenarioName": "payment-authorize",
+  "requiredScenarioState": "Declining",
+  "request": {
+    "method": "PATCH",
+    "urlPath": "/authorize",
+    "headers": {
+      "Content-Type": {
+        "contains": "application/json"
+      },
+      "Idempotency-Key": {
+        "matches": ".+"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$.cardDetails"
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.token",
+          "matches": ".+"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 400,
+    "bodyFileName": "payment-api/authorize-payment-declined.json",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "transformers": [
+      "response-template"
+    ]
+  }
+}

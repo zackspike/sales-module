@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure.Payments;
@@ -53,6 +55,8 @@ public sealed class PaymentMockFixture : IAsyncLifetime
 /// <summary>
 /// The Payment client against the WireMock mock: the mappings accept what the client sends, and the failures the
 /// mock simulates (selected with the scenario states below, as the e2e tests will) come back with the right status.
+/// <c>/capture</c> succeeds only after the Frontend's <c>/authorize</c> approved the token (scenario
+/// <c>payment-authorize</c>).
 /// </summary>
 public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IAsyncLifetime
 {
@@ -123,9 +127,64 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
     public async Task Capture_succeeds_and_is_idempotent_per_token()
     {
         var gateway = Gateway();
+        await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString());
 
         Assert.Equal(PaymentCallStatus.Succeeded, (await gateway.CaptureAsync("pay_tok_1", CancellationToken.None)).Status);
         Assert.Equal(PaymentCallStatus.Succeeded, (await gateway.CaptureAsync("pay_tok_1", CancellationToken.None)).Status);
+    }
+
+    [Fact]
+    public async Task Capture_of_a_pending_token_is_refused()
+    {
+        var result = await Gateway().CaptureAsync("pay_tok_1", CancellationToken.None);
+
+        Assert.Equal(PaymentCallStatus.NotAuthorized, result.Status);
+    }
+
+    [Fact]
+    public async Task Declined_then_approved_with_the_same_token_then_captured()
+    {
+        await SetStateAsync("payment-authorize", "Declining");
+        Assert.Equal((HttpStatusCode.BadRequest, "DECLINED"), await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString()));
+        Assert.Equal(PaymentCallStatus.NotAuthorized, (await Gateway().CaptureAsync("pay_tok_1", CancellationToken.None)).Status);
+
+        await SetStateAsync("payment-authorize", "Started");
+        Assert.Equal((HttpStatusCode.OK, "AUTHORIZED"), await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString()));
+
+        Assert.Equal(PaymentCallStatus.Succeeded, (await Gateway().CaptureAsync("pay_tok_1", CancellationToken.None)).Status);
+    }
+
+    [Fact]
+    public async Task Declines_until_the_attempt_limit_void_the_token_and_capture_is_refused()
+    {
+        await SetStateAsync("payment-authorize", "Declining");
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, "DECLINED"), await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString()));
+        }
+
+        await SetStateAsync("payment-authorize", "LimitReached");
+        Assert.Equal((HttpStatusCode.TooManyRequests, "VOID"), await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString()));
+        Assert.Equal((HttpStatusCode.TooManyRequests, "VOID"), await AuthorizeAsync("pay_tok_1", Guid.NewGuid().ToString()));
+
+        Assert.Equal(PaymentCallStatus.NotAuthorized, (await Gateway().CaptureAsync("pay_tok_1", CancellationToken.None)).Status);
+    }
+
+    [Theory]
+    [InlineData("Started", HttpStatusCode.OK, "AUTHORIZED", "Authorized")]
+    [InlineData("Declining", HttpStatusCode.BadRequest, "DECLINED", "Declining")]
+    [InlineData("LimitReached", HttpStatusCode.TooManyRequests, "VOID", "Void")]
+    public async Task Authorize_retried_with_the_same_key_gets_the_same_answer_without_moving_the_scenario(
+        string initialState, HttpStatusCode status, string tokenStatus, string stateAfterFirstCall)
+    {
+        var key = Guid.NewGuid().ToString();
+        await SetStateAsync("payment-authorize", initialState);
+
+        Assert.Equal((status, tokenStatus), await AuthorizeAsync("pay_tok_1", key));
+        Assert.Equal(stateAfterFirstCall, await StateAsync("payment-authorize"));
+
+        Assert.Equal((status, tokenStatus), await AuthorizeAsync("pay_tok_1", key));
+        Assert.Equal(stateAfterFirstCall, await StateAsync("payment-authorize"));
     }
 
     [Fact]
@@ -166,4 +225,29 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
 
     private async Task SetStateAsync(string scenario, string state) =>
         (await _http.PutAsJsonAsync($"__admin/scenarios/{scenario}/state", new { state })).EnsureSuccessStatusCode();
+
+    private async Task<string> StateAsync(string scenario)
+    {
+        var scenarios = await _http.GetFromJsonAsync<JsonElement>("__admin/scenarios");
+
+        return scenarios.GetProperty("scenarios").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == scenario)
+            .GetProperty("state").GetString()!;
+    }
+
+    // The Frontend's call, not Booking's: Booking never calls /authorize, so the gateway has no method for it.
+    private async Task<(HttpStatusCode Status, string TokenStatus)> AuthorizeAsync(string token, string idempotencyKey)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, "authorize")
+        {
+            Content = JsonContent.Create(new { cardDetails = new { number = "4111111111111111" }, token }),
+        };
+        request.Headers.Add("Idempotency-Key", idempotencyKey);
+
+        using var response = await _http.SendAsync(request);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(token, body.GetProperty("token").GetString());
+
+        return (response.StatusCode, body.GetProperty("status").GetString()!);
+    }
 }

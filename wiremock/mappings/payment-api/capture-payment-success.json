@@ -1,5 +1,8 @@
 {
-  "name": "PATCH /capture",
+  "name": "PATCH /capture (token AUTHORIZED)",
+  "priority": 2,
+  "scenarioName": "payment-authorize",
+  "requiredScenarioState": "Authorized",
   "request": {
     "method": "PATCH",
     "urlPath": "/capture",
