@@ -3,10 +3,12 @@ using System.Text.Json.Serialization;
 using BookingService.Api.Endpoints;
 using BookingService.Api.Middleware;
 using BookingService.Api.Observability;
+using BookingService.Api.RateLimiting;
 using BookingService.Application;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure;
 using BookingService.Infrastructure.Persistence;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 
@@ -73,6 +75,22 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Behind the gateway the client IP (the key of the purchase rate limit) comes from X-Forwarded-For, trusted only
+// from loopback and ForwardedHeaders:KnownNetworks (the Traefik network, CIDR). With no forward limit the middleware
+// walks back through trusted hops and stops at the first untrusted one, so a client cannot choose its own IP.
+var knownNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.ForwardLimit = null;
+    foreach (var network in knownNetworks)
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+});
+
+builder.Services.AddPurchaseRateLimit(builder.Configuration);
+
 // Payment:CaptureTimeout and Payment:CaptureAttempts set both the payment margin of "Pagar" and the timeout
 // of the Payment client, so they are bound once, here.
 builder.Services
@@ -94,6 +112,9 @@ if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("Redis")))
 {
     app.Logger.LogWarning("ConnectionStrings:Redis is not set; seat reservations are kept in memory and are not shared between instances.");
 }
+
+// First, so everything after it sees the client IP instead of the gateway's.
+app.UseForwardedHeaders();
 
 // Behind the gateway the service lives under a prefix that Traefik keeps (e.g. /booking). UsePathBase
 // moves it from Path to PathBase, so routes match with or without it (internal domain, local runs).
@@ -118,6 +139,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+
+// After routing, which picks the endpoint's policy, and after CORS, so preflights are not counted and a 429
+// still carries the CORS headers the front end needs to read it.
+app.UseRateLimiter();
 
 app.MapGet("/", () => Results.Ok(new { status = "BookingService API Online", version = "0.0.1" }))
     .WithTags("System")

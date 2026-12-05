@@ -60,6 +60,9 @@ internal static class ApiErrors
     public static IResult PaymentTimeout() =>
         Create(StatusCodes.Status504GatewayTimeout, ErrorCodes.PaymentTimeout, "Payment did not respond in time.");
 
+    public static IResult TooManyRequests() =>
+        Create(StatusCodes.Status429TooManyRequests, ErrorCodes.TooManyRequests, "Too many requests from this address; retry after the time in Retry-After.");
+
     private sealed class ErrorResult(
         int httpStatus,
         string statusCode,

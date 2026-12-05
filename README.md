@@ -120,6 +120,9 @@ deployment manifest.
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
 | `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `ForwardedHeaders__KnownNetworks__0`, `__1`, … | unset | Networks (CIDR) whose `X-Forwarded-For` is trusted: the gateway's (Traefik). Loopback is always trusted; from any other sender the header is ignored. Unset behind the gateway: every client gets the gateway's IP and all share one purchase rate limit. |
+| `RateLimit__Purchase__PermitLimit` | `10` | `POST /purchase` calls one client IP may make per window; over it, `429` `TOO_MANY_REQUESTS` with `Retry-After`. Counted per instance. Must be positive. |
+| `RateLimit__Purchase__Window` | `00:01:00` | Length of that fixed window. Must be positive. |
 | `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
 | `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
 | `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox. Unset: messages wait in `outbox_messages`. |
