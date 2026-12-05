@@ -23,7 +23,15 @@ public sealed class StartPurchaseHandler
         _options = options;
     }
 
-    public async Task<StartPurchaseResult> HandleAsync(
+    public async Task<StartPurchaseResult> HandleAsync(StartPurchaseCommand command, CancellationToken cancellationToken)
+    {
+        using var activity = BookingTelemetry.StartUseCase("StartPurchase", command.EventId);
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.PurchaseSessions, result.Status);
+        return result;
+    }
+
+    private async Task<StartPurchaseResult> HandleCoreAsync(
         StartPurchaseCommand command,
         CancellationToken cancellationToken)
     {

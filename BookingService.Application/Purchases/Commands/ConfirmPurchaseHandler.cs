@@ -54,7 +54,15 @@ public sealed class ConfirmPurchaseHandler
         _logger = logger;
     }
 
-    public async Task<ConfirmPurchaseResult> HandleAsync(
+    public async Task<ConfirmPurchaseResult> HandleAsync(ConfirmPurchaseCommand command, CancellationToken cancellationToken)
+    {
+        using var activity = BookingTelemetry.StartUseCase("ConfirmPurchase");
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.Purchases, result.Status);
+        return result;
+    }
+
+    private async Task<ConfirmPurchaseResult> HandleCoreAsync(
         ConfirmPurchaseCommand command,
         CancellationToken cancellationToken)
     {
@@ -274,6 +282,7 @@ public sealed class ConfirmPurchaseHandler
         }
         catch (Exception exception)
         {
+            BookingTelemetry.PostCommitStoreFailures.Add(1, new KeyValuePair<string, object?>("store", store));
             _logger.LogWarning(
                 exception,
                 "Purchase {PurchaseId} was paid but the {Store} store could not be updated.",
