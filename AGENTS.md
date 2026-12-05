@@ -50,7 +50,8 @@ time, not `occurredAt`, so a late backlog is not removed early by topic retentio
 Besides `messageId`, `type` and `content-type`, each message carries the W3C `traceparent` (and `tracestate` when
 present) of the relay's producer span, which continues the purchase's trace; a consumer that extracts them joins it.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
-fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats.
+fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats. It has no
+`IPurchaseSaleRepository`, so in Development (`ValidateOnBuild`) the Api needs PostgreSQL to start.
 
 The Payment client is registered only when `Payment:BaseUrl` is set; payment is never faked in-process.
 Development points it to the WireMock mock of `docker-compose.yml` (`http://localhost:3001/`), whose
@@ -229,18 +230,20 @@ for the business model and use cases.
 - **`InvalidOperationException` is a 500, not a 400:** it signals a server-side
   inconsistency (e.g. an event seat whose venue seat is missing from the catalog),
   not a client error. Only `ArgumentException` maps to 400.
-- **Buyer identity is `{buyerToken}:{email}`, not the email alone:** knowing a buyer's
-  email must not be enough to release, take over or buy their reservation. The token
-  is a server-issued random secret (64 hex chars, CSPRNG) kept only in the
-  `booking_buyer` cookie (HttpOnly, Secure, SameSite=Strict, Path=/events); a cookie
-  with any other format is ignored and a new token is issued. Cross-origin fronts need
+- **The purchase is identified only by the `purchaseId` cookie:** `POST /purchase` issues
+  it (HttpOnly, Secure, SameSite=Strict, Path = the request's `PathBase`: `/booking`
+  through the gateway, whose `/` is reserved, and `/` on the internal domain and locally)
+  and it expires with the session. No
+  endpoint takes `purchaseId` in the route or body, so holding, releasing and paying
+  always act on the caller's own purchase. A missing or malformed cookie is an expired
+  session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
   `Cors:AllowedOrigins` (credentialed CORS); without it the cookie only works same-origin.
 - **Data ownership:** `Event` belongs to EventService and `VenueSeat`/`SeatZone` to
   VenueService. BookingService only reads them through `IEventCatalog` and
   `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
-  → Api. The Api keeps the MVP-02 routes (`ticketId` in the route is the event seat
-  id) until it is migrated; do not migrate it as a side effect of other work.
+  → Api. The seat routes keep the MVP-02 name `ticketId` for the event seat id;
+  renaming it changes the contract.
 - **Telemetry goes to Alloy over OTLP, and only the Api knows it:** the OpenTelemetry
   SDK packages live only in `BookingService.Api`, wired from `AddObservability()`;
   Application and Infrastructure may use `System.Diagnostics` `ActivitySource`/`Meter`

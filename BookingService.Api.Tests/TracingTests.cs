@@ -44,6 +44,23 @@ public sealed class TracingTests
     }
 
     [Fact]
+    public async Task Session_expired_error_reports_the_trace_id_of_the_incoming_traceparent()
+    {
+        using var host = new TracedHost();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            "/events/11111111-1111-1111-1111-111111111111/tickets/22222222-2222-2222-2222-222222222222/reserve");
+        request.Headers.Add("traceparent", TraceParent);
+
+        var response = await host.CreateClient().SendAsync(request);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("SESSION_EXPIRED", body.RootElement.GetProperty("statusCode").GetString());
+        Assert.Equal(KnownTraceId, body.RootElement.GetProperty("traceId").GetString());
+    }
+
+    [Fact]
     public async Task Error_response_reports_a_w3c_trace_id_without_an_incoming_traceparent()
     {
         using var host = new TracedHost();
