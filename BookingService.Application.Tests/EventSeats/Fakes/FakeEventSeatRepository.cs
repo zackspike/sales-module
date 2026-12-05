@@ -1,6 +1,5 @@
 using BookingService.Application.Abstractions;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Tickets;
 
 namespace BookingService.Application.Tests.EventSeats.Fakes;
 
@@ -8,7 +7,7 @@ public sealed class FakeEventSeatRepository(params EventSeat[] initialSeats) : I
 {
     private readonly object _sync = new();
     private readonly List<EventSeat> _seats = initialSeats.ToList();
-    private readonly Dictionary<Guid, EventSeatSale> _salesByKey = [];
+    private readonly List<EventSeatSale> _sales = [];
 
     public int GetByEventCalls { get; private set; }
 
@@ -19,10 +18,6 @@ public sealed class FakeEventSeatRepository(params EventSeat[] initialSeats) : I
     public Action<EventSeat?>? AfterSecondRead { get; set; }
 
     public bool ReturnNullAfterSecondRead { get; init; }
-
-    public bool ThrowAlreadySold { get; init; }
-
-    public bool RemoveSeatBeforeSellOnce { get; init; }
 
     public IReadOnlyCollection<EventSeat> Seats => _seats;
 
@@ -53,75 +48,22 @@ public sealed class FakeEventSeatRepository(params EventSeat[] initialSeats) : I
         }
     }
 
-    public Task<EventSeatSale?> GetSaleByIdempotencyKeyAsync(
-        Guid idempotencyKey,
-        Guid eventId,
-        Guid eventSeatId,
-        CancellationToken cancellationToken)
-    {
-        lock (_sync)
-        {
-            return Task.FromResult(_salesByKey.GetValueOrDefault(idempotencyKey) is { } sale
-                && sale.Seat.EventId == eventId
-                && sale.Seat.Id == eventSeatId
-                ? sale
-                : null);
-        }
-    }
-
     public Task<EventSeatSale?> GetSaleByTicketCodeAsync(string ticketCode, CancellationToken cancellationToken)
     {
         lock (_sync)
         {
-            return Task.FromResult(_salesByKey.Values.FirstOrDefault(sale => sale.Ticket.TicketCode == ticketCode));
+            return Task.FromResult(_sales.FirstOrDefault(sale => sale.Ticket.TicketCode == ticketCode));
         }
     }
 
-    public Task<EventSeatSaleOutcome> SellOnceAsync(
-        Guid idempotencyKey,
-        Guid eventId,
-        Guid eventSeatId,
-        Func<EventSeat, Ticket> sell,
-        CancellationToken cancellationToken)
+    /// <summary>Sells <paramref name="seat"/> through a purchase session holding it and stores the sale.</summary>
+    public EventSeatSale AddSale(EventSeat seat)
     {
         lock (_sync)
         {
-            if (_salesByKey.TryGetValue(idempotencyKey, out var replay))
-            {
-                return Task.FromResult(new EventSeatSaleOutcome(replay, true));
-            }
-
-            if (RemoveSeatBeforeSellOnce)
-            {
-                _seats.RemoveAll(candidate =>
-                    candidate.EventId == eventId && candidate.Id == eventSeatId);
-            }
-
-            var seat = _seats.FirstOrDefault(candidate =>
-                candidate.EventId == eventId && candidate.Id == eventSeatId);
-            if (seat is null)
-            {
-                return Task.FromResult(new EventSeatSaleOutcome(null, false));
-            }
-
-            if (ThrowAlreadySold)
-            {
-                throw new EventSeatAlreadySoldException(seat.Id);
-            }
-
-            var sale = new EventSeatSale(seat, sell(seat));
-            _salesByKey[idempotencyKey] = sale;
-            return Task.FromResult(new EventSeatSaleOutcome(sale, false));
-        }
-    }
-
-    public EventSeatSale RememberSale(Guid idempotencyKey, EventSeat seat)
-    {
-        lock (_sync)
-        {
-            return _salesByKey[idempotencyKey] = new EventSeatSale(
-                seat,
-                seat.Sell("original", "original@example.com", DateTime.UtcNow));
+            var sale = new EventSeatSale(seat, seat.Sell(TestPurchases.Holding(seat), DateTime.UtcNow));
+            _sales.Add(sale);
+            return sale;
         }
     }
 }

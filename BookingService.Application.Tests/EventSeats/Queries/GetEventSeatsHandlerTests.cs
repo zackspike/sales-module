@@ -95,7 +95,7 @@ public class GetEventSeatsHandlerTests
         var handler = Handler(repository, VenueCatalog(seat), cache);
 
         await handler.HandleAsync(new(EventId), CancellationToken.None);
-        seat.Sell("Jane", "jane@example.com", DateTime.UtcNow);
+        seat.Sell(TestPurchases.Holding(seat), DateTime.UtcNow);
         var second = await handler.HandleAsync(new(EventId), CancellationToken.None);
 
         Assert.NotNull(second);
@@ -149,7 +149,7 @@ public class GetEventSeatsHandlerTests
     private static EventSeat SoldSeat(string number)
     {
         var seat = Seat(number);
-        seat.Sell("Jane", "jane@example.com", DateTime.UtcNow);
+        seat.Sell(TestPurchases.Holding(seat), DateTime.UtcNow);
         return seat;
     }
 

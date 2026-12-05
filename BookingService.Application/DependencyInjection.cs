@@ -39,11 +39,6 @@ public static class DependencyInjection
         services.AddScoped<ReleaseHeldSeatHandler>();
         services.AddScoped<StartPaymentHandler>();
         services.AddScoped<ConfirmPurchaseHandler>();
-#pragma warning disable CS0618 // The MVP-02 handlers stay registered until the Api migrates to the purchase session.
-        services.AddScoped<ReserveEventSeatHandler>();
-        services.AddScoped<ReleaseEventSeatHandler>();
-        services.AddScoped<PurchaseEventSeatHandler>();
-#pragma warning restore CS0618
         services.AddScoped<GetEventSeatsHandler>();
         services.AddScoped<GetEventSeatAvailabilityHandler>();
         services.AddScoped<GetTicketByCodeHandler>();

@@ -43,7 +43,7 @@ public sealed class ConfirmPurchaseIntegrationTests : IDisposable
         Assert.All(tickets, t => Assert.False(string.IsNullOrWhiteSpace(t.SeatNumber)));
         Assert.Equal(1, _payment.Captures);
 
-        // GET /tickets/{code} reads through the MVP-02 repository: tickets of the new flow must be visible to it.
+        // GET /tickets/{code} reads through the event seat repository: tickets of the purchase flow must be visible to it.
         await using var db = new BookingDbContext(_options);
         foreach (var ticket in tickets)
         {

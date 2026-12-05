@@ -242,8 +242,9 @@ for the business model and use cases.
   VenueService. BookingService only reads them through `IEventCatalog` and
   `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
-  → Api. The seat routes keep the MVP-02 name `ticketId` for the event seat id;
-  renaming it changes the contract.
+  → Api. The MVP-02 flow (buyer token, per-seat `X-Idempotency-Key`) is retired; only
+  `tickets.IdempotencyKey` remains, kept for the tickets it sold. The seat routes keep the
+  MVP-02 name `ticketId` for the event seat id; renaming it changes the contract.
 - **Telemetry goes to Alloy over OTLP, and only the Api knows it:** the OpenTelemetry
   SDK packages live only in `BookingService.Api`, wired from `AddObservability()`;
   Application and Infrastructure may use `System.Diagnostics` `ActivitySource`/`Meter`
@@ -251,7 +252,7 @@ for the business model and use cases.
   `OTEL_*` environment variables and nothing is exported unless
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so `dotnet test` and `dotnet swagger tofile`
   need no collector. Spans carry no secrets or personal data: no headers, no cookies
-  (`booking_buyer`, `purchaseId`), no email, name or payment token, and no db statement
+  (`purchaseId`), no email, name or payment token, and no db statement
   parameters. `/health` and `/health/ready` are not recorded: probes would fill Tempo with
   nothing, though the metrics instrumentation has no filter and does measure them (route
   labels more, and no exemplar, because the probes' activity is not recorded).
