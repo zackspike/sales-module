@@ -49,6 +49,14 @@ it (`acks=all`); consumers that subscribe later still read it from the topic. Th
 time, not `occurredAt`, so a late backlog is not removed early by topic retention.
 Besides `messageId`, `type` and `content-type`, each message carries the W3C `traceparent` (and `tracestate` when
 present) of the relay's producer span, which continues the purchase's trace; a consumer that extracts them joins it.
+With the same `ConnectionStrings__Kafka` and PostgreSQL, Booking also consumes EventService's `events.lifecycle`
+(group `booking-service`, `EventLifecycle:Topic`/`GroupId`) into its `events` table, and then
+`EventService:BaseUrl` is required: the API does not start without it. Each message carries the full event and is
+an upsert that drops a `version` lower or equal to the stored one. On the group's first start, or when the 7-day
+retention removed messages it never read, the published events are loaded from `GET /api/v1/events` first. A
+message that cannot be read is logged and skipped. As EventService's contract asks, the load is retried only on a
+timeout, `429` or `503`, with exponential backoff and jitter (from `EventLifecycle:RetryDelay` up to 5 minutes) and
+never before `Retry-After`; any other answer stops the consumer until the API restarts, while the API keeps serving.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats. It has no
 `IPurchaseSaleRepository`, so in Development (`ValidateOnBuild`) the Api needs PostgreSQL to start.
@@ -260,16 +268,21 @@ for the business model and use cases.
   bucket opens its trace, and no counter of our own for requests per second, which is
   `rate(http_server_request_duration_seconds_count[1m])`. Metric labels stay
   low-cardinality: route templates and status codes, never event, seat or session ids.
-- **Open — EventService/VenueService integration:** PostgreSQL keeps a local `events`
-  table (FK from `event_seats.EventId`) but no `VenueSeat` table (`VenueSeatId` and
-  `ZoneId` are plain ids). This asymmetry is not a decision. Options:
-  - Local replica of both, synchronized from the owning services: reserve/purchase
-    do not depend on them being up, and FKs/joins are possible. `VenueSeat` is on
-    the hot paths, so it benefits most.
-  - Remote lookup of both (possibly cached): drop the `events` table and its FK; no
-    duplicated data, but every request depends on those services.
-
-  Decide before regenerating the initial migration: either option changes the schema.
+- **`Event` is a local replica fed by `events.lifecycle`:** reserve and purchase must not
+  depend on EventService being up, and `event_seats` keeps its FK to `events`. The copy
+  holds only what Booking uses (name, artist, venue and seat map version, dates, sales
+  window, priced zones) and EventService's `version`, which decides whether a message is
+  newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
+  never by a message; the window is stored but no use case enforces it yet.
+- **Open — VenueService integration:** there is no `VenueSeat` table (`VenueSeatId` and
+  `ZoneId` are plain ids). The seats of an event are those of the pinned seat map
+  (`GET /venues/{venue_id}/map?version={venue_map_version}`) whose `zone` is a zone's
+  `venue_zone_id`, but that endpoint has no service role for Booking yet, so event seats
+  are not created from it. Options:
+  - Local replica, synchronized from VenueService: `VenueSeat` is on the hot paths, so it
+    benefits most, and FKs/joins are possible.
+  - Remote lookup (possibly cached): no duplicated data, but every request depends on
+    VenueService.
 
 ### Workflow Protocol
 

@@ -60,6 +60,8 @@ booking-service/
    Without `ConnectionStrings:Redis` seat reservations are kept in memory (not shared between instances) and nothing is cached.
    Without `ConnectionStrings:Kafka` (not set in Development; e.g. `localhost:9092`) the outbox relay does not run and
    `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
+   With it, the `events` table is also fed from EventService's topic `events.lifecycle`, which needs
+   `EventService:BaseUrl` to load the published events on the first start (the API does not start without it).
 
    **Purchase flow:** a seat must be reserved before it is bought.
    * `POST /events/{eventId}/tickets/{ticketId}/reserve` locks the seat for the buyer's email for 10 minutes
@@ -151,8 +153,12 @@ deployment manifest.
 | `RateLimit__Purchase__Window` | `00:01:00` | Length of that fixed window. Must be positive. |
 | `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
 | `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
-| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`; in Shrine, `resource.kafka.bootstrapServers`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox. Unset: messages wait in `outbox_messages`. |
+| `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`; in Shrine, `resource.kafka.bootstrapServers`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox and the consumer that copies EventService's `events.lifecycle` into the `events` table. Unset: messages wait in `outbox_messages` and no event is received. |
 | `Kafka__TopicPrefix` | `booking.` | Each message goes to the topic `{TopicPrefix}{type}` (`booking.ticketSold`). ASCII letters, digits, `.`, `_` and `-` only. |
+| `EventService__BaseUrl` | unset | EventService's public endpoints, from which the consumer loads the published events on the group's first start or after a stop longer than the topic's 7-day retention. Required when `ConnectionStrings__Kafka` and PostgreSQL are set: the API does not start without it. The load is retried only on a timeout, `429` or `503` (EventService's contract); any other answer, such as the `404` of a wrong URL, stops the consumer until the API restarts. |
+| `EventLifecycle__Topic` | `events.lifecycle` | EventService's topic. ASCII letters, digits, `.`, `_` and `-` only. |
+| `EventLifecycle__GroupId` | `booking-service` | Consumer group of the topic, as EventService's contract gives it. |
+| `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before reading again a message the database failed to store, and the first backoff after a broker or EventService failure: it doubles, with jitter, up to 5 minutes, and never ends before EventService's `Retry-After`. Must be positive. |
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
