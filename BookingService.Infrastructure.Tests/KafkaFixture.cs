@@ -28,10 +28,11 @@ public sealed class KafkaFixture : IAsyncLifetime
 
     public Task UnpauseAsync() => _container.UnpauseAsync();
 
-    public async Task CreateTopicAsync(string topic)
+    /// <param name="partitions">One keeps the order of every message, not only of each key.</param>
+    public async Task CreateTopicAsync(string topic, int partitions = Partitions)
     {
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = BootstrapServers }).Build();
-        await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = Partitions, ReplicationFactor = 1 }]);
+        await admin.CreateTopicsAsync([new TopicSpecification { Name = topic, NumPartitions = partitions, ReplicationFactor = 1 }]);
     }
 
     /// <summary>
