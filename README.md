@@ -63,11 +63,13 @@ booking-service/
    With it, the `events` table is also fed from EventService's topic `events.lifecycle`, which needs
    `EventService:BaseUrl` to load the published events on the first start (the API does not start without it).
 
-   **Purchase flow:** a seat must be reserved before it is bought.
-   * `POST /events/{eventId}/tickets/{ticketId}/reserve` locks the seat for the buyer's email for 10 minutes
-     (Redis key `booking:seat-lock:{ticketId}`, atomic Lua scripts). The same email renews it; another email gets 409.
-   * `POST /events/{eventId}/tickets/{ticketId}/purchase` (with `X-Idempotency-Key`) requires that reservation (403 otherwise).
-     Used keys are answered from Redis for 10 minutes before touching the database; after the sale the lock is released.
+   **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
+   * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
+   * `POST /events/{eventId}/tickets/{ticketId}/reserve` holds a seat for the purchase (Redis key
+     `booking:seat-lock:{ticketId}`, atomic Lua scripts) until the session expires; another purchase gets 409.
+     `.../release` gives it back.
+   * `POST /startpayment` gets the Payment token; `POST /purchase/pay` (with `Idempotency-Key`) sells every held seat
+     and captures the payment. The same key returns the same tickets.
    * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
      `GET .../availability` reports `Reserved` for a locked seat.
 
@@ -147,7 +149,10 @@ deployment manifest.
 | `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
-| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `booking_buyer` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `Cors__AllowedOrigins__0`, `__1`, … | unset | Origins allowed to send the `purchaseId` cookie (credentialed CORS). Unset: any origin, but the cookie only works same-origin. |
+| `ForwardedHeaders__KnownNetworks__0`, `__1`, … | unset | Networks (CIDR) whose `X-Forwarded-For` is trusted: the gateway's (Traefik). Loopback is always trusted; from any other sender the header is ignored. Unset behind the gateway: every client gets the gateway's IP and all share one purchase rate limit. |
+| `RateLimit__Purchase__PermitLimit` | `10` | `POST /purchase` calls one client IP may make per window; over it, `429` `TOO_MANY_REQUESTS` with `Retry-After`. Counted per instance. Must be positive. |
+| `RateLimit__Purchase__Window` | `00:01:00` | Length of that fixed window. Must be positive. |
 | `Purchase__SessionDuration` | `00:10:00` | How long a purchase session holds its seats. Must be positive. |
 | `Purchase__MaxSeats` | `3` | Seats one purchase session may hold. Must be positive. |
 | `ConnectionStrings__Kafka` | unset | Kafka bootstrap servers (`host:port`; in Shrine, `resource.kafka.bootstrapServers`). With PostgreSQL, runs the relay that publishes the `ticketSold` outbox and the consumer that copies EventService's `events.lifecycle` into the `events` table. Unset: messages wait in `outbox_messages` and no event is received. |
@@ -167,6 +172,24 @@ deployment manifest.
 
 The container listens on port `8080` (`EXPOSE 8080`, the .NET image default). Secrets (database password) go
 through the deployment's secret store, never in a committed file.
+
+## Business Metrics
+
+The booking flow's counters (meter `BookingService`, exported over OTLP with the HTTP and runtime metrics). Each counts
+one use-case call and is labelled only by `status`, the use case's result enum; Prometheus adds `_total`.
+
+| Metric | Use case | `status` values |
+|---|---|---|
+| `booking.purchase.sessions` | `POST /purchase` | `StartPurchaseStatus` (`Started`, `Invalid`) |
+| `booking.seat.reservations` | hold a seat | `HoldSeatStatus` (`Held`, `AlreadySold`, `HeldByAnotherPurchase`, `SeatLimitReached`, …) |
+| `booking.seat.releases` | release a held seat | `ReleaseHeldSeatStatus` |
+| `booking.payments` | `/startpayment` | `StartPaymentStatus` (`Started`, `PaymentUnavailable`, `PaymentTimeout`, …) |
+| `booking.purchases` | `/purchase/pay` | `ConfirmPurchaseStatus` (`Purchased`, `Replayed`, `AlreadySold`, `IdempotencyKeyConflict`, …) |
+| `booking.purchase.store_failures` | after a paid sale | label `store`: `purchase_session`, `seat_lock`, `event_seats_cache` |
+
+Expired sessions show up as `status="SessionExpired"` on the use case that found them. Each use case also opens a span
+(`StartPurchase`, `HoldSeat`, `ReleaseHeldSeat`, `StartPayment`, `ConfirmPurchase`) under the HTTP span, tagged with
+`status` and, where the request has them, `booking.event.id` and `booking.event_seat.id`.
 
 ---
 

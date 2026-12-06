@@ -29,7 +29,15 @@ public sealed class ReleaseHeldSeatHandler
         _eventSeatLocks = eventSeatLocks;
     }
 
-    public async Task<ReleaseHeldSeatResult> HandleAsync(
+    public async Task<ReleaseHeldSeatResult> HandleAsync(ReleaseHeldSeatCommand command, CancellationToken cancellationToken)
+    {
+        using var activity = BookingTelemetry.StartUseCase("ReleaseHeldSeat", command.EventId, command.EventSeatId);
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.SeatReleases, result.Status);
+        return result;
+    }
+
+    private async Task<ReleaseHeldSeatResult> HandleCoreAsync(
         ReleaseHeldSeatCommand command,
         CancellationToken cancellationToken)
     {

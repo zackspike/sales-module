@@ -39,6 +39,14 @@ public sealed class HoldSeatHandler
 
     public async Task<HoldSeatResult> HandleAsync(HoldSeatCommand command, CancellationToken cancellationToken)
     {
+        using var activity = BookingTelemetry.StartUseCase("HoldSeat", command.EventId, command.EventSeatId);
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.SeatReservations, result.Status);
+        return result;
+    }
+
+    private async Task<HoldSeatResult> HandleCoreAsync(HoldSeatCommand command, CancellationToken cancellationToken)
+    {
         var nowUtc = DateTime.UtcNow;
 
         // Redis before PostgreSQL (ADR-002): a dead session costs nothing to reject.

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace BookingService.Api.Middleware;
 
@@ -16,6 +17,7 @@ public sealed class GlobalExceptionMiddleware
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         WriteIndented = false
     };
 
@@ -46,26 +48,27 @@ public sealed class GlobalExceptionMiddleware
     {
         context.Response.ContentType = "application/json";
 
-        var (statusCode, message) = exception switch
+        var (httpStatus, statusCode, message) = exception switch
         {
-            BadHttpRequestException => (HttpStatusCode.BadRequest, exception.Message),
-            KeyNotFoundException => (HttpStatusCode.NotFound, "The requested resource was not found."),
-            ArgumentException => (HttpStatusCode.BadRequest, exception.Message),
-            _ => (HttpStatusCode.InternalServerError, "An unexpected internal server error occurred.")
+            BadHttpRequestException =>
+                (HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed, exception.Message),
+            ArgumentException =>
+                (HttpStatusCode.BadRequest, ErrorCodes.ValidationFailed, exception.Message),
+            _ =>
+                (HttpStatusCode.InternalServerError, ErrorCodes.InternalError, "An unexpected internal server error occurred.")
         };
 
-        context.Response.StatusCode = (int)statusCode;
+        context.Response.StatusCode = (int)httpStatus;
 
         var response = new ErrorResponse
         {
-            StatusCode = (int)statusCode,
+            StatusCode = statusCode,
             Message = message,
             Details = _environment.IsDevelopment() ? exception.ToString() : null,
             // The W3C trace id of the request, so the id a user reports can be found in Tempo.
             // TraceIdentifier (Kestrel's connection id) is only the fallback for a request that
             // somehow has no activity.
-            TraceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier,
-            TimestampUtc = DateTime.UtcNow
+            TraceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier
         };
 
         var json = JsonSerializer.Serialize(response, JsonOptions);

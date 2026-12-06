@@ -54,18 +54,6 @@ public class EventSeat
             throw new PurchaseExpiredException(purchase.Id);
         }
 
-        return SellTo(purchase.Name, purchase.Email, soldAtUtc);
-    }
-
-    /// <summary>
-    /// Sells this seat to the given customer. A seat can only be sold once.
-    /// </summary>
-    /// <exception cref="EventSeatAlreadySoldException"></exception>
-    [Obsolete("Name and email come from the purchase: use Sell(PurchaseSession, DateTime). Remove when Application moves to PurchaseSession.")]
-    public Ticket Sell(string holderName, string holderEmail, DateTime soldAtUtc) => SellTo(holderName, holderEmail, soldAtUtc);
-
-    private Ticket SellTo(string holderName, string holderEmail, DateTime soldAtUtc)
-    {
         if (Status == EventSeatStatus.Sold)
         {
             throw new EventSeatAlreadySoldException(Id);
@@ -73,6 +61,6 @@ public class EventSeat
 
         Status = EventSeatStatus.Sold;
 
-        return Ticket.Issue(Id, holderName, holderEmail, soldAtUtc);
+        return Ticket.Issue(Id, purchase.Name, purchase.Email, soldAtUtc);
     }
 }

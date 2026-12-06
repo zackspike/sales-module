@@ -1,6 +1,7 @@
 using BookingService.Application.EventSeats.Commands;
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.Purchases;
+using BookingService.Application.Purchases.Commands;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BookingService.Application;
@@ -33,17 +34,11 @@ public static class DependencyInjection
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(paymentOptions.CaptureAttempts, "Payment:CaptureAttempts");
         services.AddSingleton(paymentOptions);
 
-        // StartPurchaseHandler, HoldSeatHandler and ReleaseHeldSeatHandler: T7 registers them along with
-        // the endpoints that resolve them.
-        // StartPaymentHandler and ConfirmPurchaseHandler also depend on IPaymentGateway,
-        // IPurchaseSaleRepository and ITicketSoldOutbox: T5/T6 register them along with those.
-        // No endpoint resolves them in the meantime, and registering them now breaks app.Build() in
-        // Development, where ValidateOnBuild is on.
-#pragma warning disable CS0618 // The MVP-02 handlers stay registered until the Api migrates to the purchase session.
-        services.AddScoped<ReserveEventSeatHandler>();
-        services.AddScoped<ReleaseEventSeatHandler>();
-        services.AddScoped<PurchaseEventSeatHandler>();
-#pragma warning restore CS0618
+        services.AddScoped<StartPurchaseHandler>();
+        services.AddScoped<HoldSeatHandler>();
+        services.AddScoped<ReleaseHeldSeatHandler>();
+        services.AddScoped<StartPaymentHandler>();
+        services.AddScoped<ConfirmPurchaseHandler>();
         services.AddScoped<GetEventSeatsHandler>();
         services.AddScoped<GetEventSeatAvailabilityHandler>();
         services.AddScoped<GetTicketByCodeHandler>();

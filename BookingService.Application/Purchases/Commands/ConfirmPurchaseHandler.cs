@@ -54,7 +54,15 @@ public sealed class ConfirmPurchaseHandler
         _logger = logger;
     }
 
-    public async Task<ConfirmPurchaseResult> HandleAsync(
+    public async Task<ConfirmPurchaseResult> HandleAsync(ConfirmPurchaseCommand command, CancellationToken cancellationToken)
+    {
+        using var activity = BookingTelemetry.StartUseCase("ConfirmPurchase");
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.Purchases, result.Status);
+        return result;
+    }
+
+    private async Task<ConfirmPurchaseResult> HandleCoreAsync(
         ConfirmPurchaseCommand command,
         CancellationToken cancellationToken)
     {
@@ -248,20 +256,20 @@ public sealed class ConfirmPurchaseHandler
             purchase.Release(sale.Seat.Id);
         }
 
-        await BestEffortAsync("purchase session", purchase.Id, () =>
+        await BestEffortAsync("purchase_session", purchase.Id, () =>
             _sessions.SaveAsync(purchase, CancellationToken.None));
 
         var holder = PurchaseSeatLockHolder.Of(purchase.Id);
 
         foreach (var sale in sales)
         {
-            await BestEffortAsync("seat lock", purchase.Id, () =>
+            await BestEffortAsync("seat_lock", purchase.Id, () =>
                 _eventSeatLocks.ReleaseAsync(sale.Seat.Id, holder, CancellationToken.None));
         }
 
         foreach (var eventId in sales.Select(sale => sale.Seat.EventId).Distinct())
         {
-            await BestEffortAsync("event seats cache", purchase.Id, () =>
+            await BestEffortAsync("event_seats_cache", purchase.Id, () =>
                 _eventSeatsCache.InvalidateAsync(eventId, CancellationToken.None));
         }
     }
@@ -274,6 +282,7 @@ public sealed class ConfirmPurchaseHandler
         }
         catch (Exception exception)
         {
+            BookingTelemetry.PostCommitStoreFailures.Add(1, new KeyValuePair<string, object?>("store", store));
             _logger.LogWarning(
                 exception,
                 "Purchase {PurchaseId} was paid but the {Store} store could not be updated.",
