@@ -89,14 +89,30 @@ public class EventLifecycleMessageTests
     }
 
     [Fact]
+    public void A_text_over_the_limit_is_named_apart_from_an_unreadable_message()
+    {
+        Assert.Null(Parse(EventJson.Message(EventId, 4, name: Emojis(201)), out var name));
+        Assert.Equal("name", name);
+        Assert.Null(Parse(Replace("\"artist\": \"Fuerza Regida\"", $"\"artist\": \"{Emojis(201)}\""), out var artist));
+        Assert.Equal("artist", artist);
+        Assert.Null(Parse("not json", out var unreadable));
+        Assert.Null(unreadable);
+        Assert.NotNull(Parse(EventJson.Message(EventId, 4, name: Emojis(200)), out var none));
+        Assert.Null(none);
+    }
+
+    [Fact]
     public void A_message_with_no_value_gives_no_event()
     {
-        Assert.Null(EventLifecycleMessage.TryParse(null));
+        Assert.Null(EventLifecycleMessage.TryParse(null, out _));
     }
 
     internal static string Emojis(int count) => string.Concat(Enumerable.Repeat("\U0001F3B8", count));
 
-    private static Event? Parse(string message) => EventLifecycleMessage.TryParse(Encoding.UTF8.GetBytes(message));
+    private static Event? Parse(string message) => Parse(message, out _);
+
+    private static Event? Parse(string message, out string? textOverLimit) =>
+        EventLifecycleMessage.TryParse(Encoding.UTF8.GetBytes(message), out textOverLimit);
 
     private static string Without(string field, long version) =>
         EventJson.Envelope(EventId, version, EventJson.Event(EventId, version).Replace(field, ""));

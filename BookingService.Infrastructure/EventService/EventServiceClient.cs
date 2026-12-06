@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using BookingService.Domain.Events;
+using BookingService.Infrastructure.Persistence.Configurations;
 using Microsoft.Extensions.Logging;
 
 namespace BookingService.Infrastructure.EventService;
@@ -61,15 +62,26 @@ public sealed class EventServiceClient
                     continue;
                 }
 
-                Event? @event;
+                EventServiceEvent? source;
                 try
                 {
-                    @event = (await response.Content.ReadFromJsonAsync<EventServiceEvent>(
-                        EventServiceEvent.Json, cancellationToken))?.ToDomain();
+                    source = await response.Content.ReadFromJsonAsync<EventServiceEvent>(
+                        EventServiceEvent.Json, cancellationToken);
                 }
                 catch (JsonException)
                 {
-                    @event = null;
+                    source = null;
+                }
+
+                var @event = source?.ToDomain();
+                if (@event is null && source?.TextOverLimit() is { } field)
+                {
+                    _logger.LogWarning(
+                        "Skipped event {EventId}: its {Field} is longer than the {MaxLength} characters EventService allows.",
+                        eventId,
+                        field,
+                        EventConfiguration.MaxTextLength);
+                    continue;
                 }
 
                 if (@event is null || @event.Id != eventId)

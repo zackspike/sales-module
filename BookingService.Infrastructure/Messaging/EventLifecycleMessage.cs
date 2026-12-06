@@ -13,9 +13,12 @@ internal sealed record EventLifecycleMessage(Guid? EventId, long? Version, Event
     /// <summary>
     /// The event the message carries, or null when the message cannot be read: not JSON, a field Booking needs is
     /// missing, or the envelope's <c>event_id</c> or <c>version</c> differ from the event's.
+    /// <paramref name="textOverLimit"/> names the field when the event was refused for a text longer than Booking
+    /// stores.
     /// </summary>
-    public static Event? TryParse(byte[]? value)
+    public static Event? TryParse(byte[]? value, out string? textOverLimit)
     {
+        textOverLimit = null;
         if (value is null)
         {
             return null;
@@ -31,6 +34,7 @@ internal sealed record EventLifecycleMessage(Guid? EventId, long? Version, Event
             return null;
         }
 
+        textOverLimit = message?.Event?.TextOverLimit();
         return message?.Event?.ToDomain() is { } @event
             && message.EventId == @event.Id
             && message.Version == @event.Version

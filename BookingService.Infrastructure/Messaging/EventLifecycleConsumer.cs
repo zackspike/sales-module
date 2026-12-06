@@ -1,5 +1,6 @@
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Persistence;
+using BookingService.Infrastructure.Persistence.Configurations;
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -206,8 +207,20 @@ public sealed class EventLifecycleConsumer : BackgroundService
     private async Task HandleAsync(ConsumeResult<string?, byte[]> result, CancellationToken cancellationToken)
     {
         // The payload is never logged.
-        if (EventLifecycleMessage.TryParse(result.Message.Value) is not { } @event)
+        if (EventLifecycleMessage.TryParse(result.Message.Value, out var textOverLimit) is not { } @event)
         {
+            if (textOverLimit is not null)
+            {
+                _logger.LogWarning(
+                    "Skipped {Topic} [{Partition}] @{Offset}: its {Field} is longer than the {MaxLength} characters EventService allows.",
+                    result.Topic,
+                    result.Partition.Value,
+                    result.Offset.Value,
+                    textOverLimit,
+                    EventConfiguration.MaxTextLength);
+                return;
+            }
+
             _logger.LogWarning(
                 "Skipped {Topic} [{Partition}] @{Offset}: the message cannot be read.",
                 result.Topic,

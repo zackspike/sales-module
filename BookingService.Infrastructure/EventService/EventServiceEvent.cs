@@ -34,8 +34,9 @@ internal sealed record EventServiceEvent(
     {
         if (Id is not { } id
             || Version is not { } version
-            || !IsStorable(Name)
-            || !IsStorable(Artist)
+            || Name is null
+            || Artist is null
+            || TextOverLimit() is not null
             || VenueId is not { } venueId
             || VenueMapVersion is not { } venueMapVersion
             || EventStartsAt is not { } startsAt
@@ -69,9 +70,16 @@ internal sealed record EventServiceEvent(
             zones);
     }
 
+    /// <summary>
+    /// The first field longer than Booking stores (<c>name</c> or <c>artist</c>), or null. EventService enforces
+    /// the same limit, so a field over it is a producer bug, told apart in the logs from an unreadable event.
+    /// </summary>
+    public string? TextOverLimit() =>
+        IsTooLong(Name) ? "name" : IsTooLong(Artist) ? "artist" : null;
+
     // EventService and Postgres both count characters (code points), not UTF-16 units: an emoji counts once.
-    private static bool IsStorable(string? text) =>
-        text is not null && text.EnumerateRunes().Count() <= EventConfiguration.MaxTextLength;
+    private static bool IsTooLong(string? text) =>
+        text is not null && text.EnumerateRunes().Count() > EventConfiguration.MaxTextLength;
 }
 
 internal sealed record EventServiceSalesWindow(DateTimeOffset? StartsAt, DateTimeOffset? EndsAt);
