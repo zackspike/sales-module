@@ -55,7 +55,7 @@ With the same `ConnectionStrings__Kafka` and PostgreSQL, Booking also consumes E
 an upsert that drops a `version` lower or equal to the stored one. On the group's first start, or when the 7-day
 retention removed messages it never read, the published events are loaded from `GET /api/v1/events` first. A
 message that cannot be read is logged and skipped. As EventService's contract asks, the load is retried only on a
-timeout, `429` or `503`, with exponential backoff and jitter (from `EventLifecycle:RetryDelay` up to 5 minutes) and
+timeout, `429` or `503` (or the gateway's `502`/`504`), with exponential backoff and jitter (from `EventLifecycle:RetryDelay` up to 5 minutes) and
 never before `Retry-After`; any other answer stops the consumer until the API restarts, while the API keeps serving.
 Migrations contain no seed data: a new PostgreSQL database starts empty. Only the in-memory
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats. It has no

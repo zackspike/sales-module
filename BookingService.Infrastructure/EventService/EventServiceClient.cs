@@ -33,7 +33,7 @@ public sealed class EventServiceClient
     /// An event that cannot be read is logged and skipped, like a message that cannot be read.
     /// </summary>
     /// <exception cref="EventServiceUnavailableException">
-    /// EventService did not answer in time, could not be reached, or answered 429, 503 or 504: retry later.
+    /// EventService did not answer in time, could not be reached, or answered 429, 502, 503 or 504: retry later.
     /// </exception>
     /// <exception cref="HttpRequestException">EventService answered another error, which is not retried.</exception>
     public async IAsyncEnumerable<Event> GetPublishedEventsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -102,8 +102,9 @@ public sealed class EventServiceClient
 
     /// <summary>
     /// GETs <paramref name="uri"/> and returns a successful response (or a 404 when <paramref name="allowNotFound"/>).
-    /// Sorts every failure into what EventService's contract lets a client retry (a timeout, 429 or 503; a 504 is the
-    /// gateway's timeout and an unreachable service gives no answer at all) and what it does not.
+    /// Sorts every failure into what EventService's contract lets a client retry (a timeout, 429 or 503) and what it
+    /// does not. 502 and 504 come from the gateway, not from EventService (it is restarting, or did not answer in
+    /// time), so they are retried like an unreachable service, which gives no answer at all.
     /// </summary>
     private async Task<HttpResponseMessage> GetAsync(string uri, bool allowNotFound, CancellationToken cancellationToken)
     {
@@ -129,7 +130,10 @@ public sealed class EventServiceClient
         using (response)
         {
             var status = response.StatusCode;
-            if (status is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+            if (status is HttpStatusCode.TooManyRequests
+                or HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.BadGateway
+                or HttpStatusCode.GatewayTimeout)
             {
                 throw new EventServiceUnavailableException(
                     $"EventService answered {(int)status} to {uri}.", RetryAfterOf(response));

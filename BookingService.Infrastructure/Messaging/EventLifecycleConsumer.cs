@@ -26,7 +26,8 @@ namespace BookingService.Infrastructure.Messaging;
 /// and never sooner than EventService's <c>Retry-After</c>.
 /// </para>
 /// <para>
-/// EventService's contract allows retrying only a timeout, <c>429</c> or <c>503</c>. Any other error answer to the
+/// EventService's contract allows retrying only a timeout, <c>429</c> or <c>503</c>; the gateway's <c>502</c> and
+/// <c>504</c> are not EventService's answer and are retried too. Any other error answer to the
 /// load (a wrong <c>EventService:BaseUrl</c> gets a <c>404</c>) is logged as critical and the consumer stops until
 /// the service restarts. The consumer never stops the host.
 /// </para>

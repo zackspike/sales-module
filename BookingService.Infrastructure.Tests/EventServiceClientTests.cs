@@ -84,10 +84,12 @@ public class EventServiceClientTests
         Assert.Null(exception.RetryAfter);
     }
 
-    [Fact]
-    public async Task A_gateway_timeout_can_be_retried()
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task A_gateway_error_can_be_retried(HttpStatusCode status)
     {
-        var eventService = new FakeEventService { FailWith = HttpStatusCode.GatewayTimeout };
+        var eventService = new FakeEventService { FailWith = status };
 
         await Assert.ThrowsAsync<EventServiceUnavailableException>(() => ReadAllAsync(eventService));
     }
