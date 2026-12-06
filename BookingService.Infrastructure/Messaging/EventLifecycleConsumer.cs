@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Persistence;
 using BookingService.Infrastructure.Persistence.Configurations;
@@ -207,6 +210,9 @@ public sealed class EventLifecycleConsumer : BackgroundService
 
     private async Task HandleAsync(ConsumeResult<string?, byte[]> result, CancellationToken cancellationToken)
     {
+        // Current while the message is handled, so the database spans and the log lines join its trace.
+        using var activity = StartConsumerActivity(result);
+
         // The payload is never logged.
         if (EventLifecycleMessage.TryParse(result.Message.Value, out var textOverLimit) is not { } @event)
         {
@@ -239,6 +245,42 @@ public sealed class EventLifecycleConsumer : BackgroundService
                 @event.Version,
                 @event.Id);
         }
+    }
+
+    /// <summary>
+    /// Starts the span of one message, as a child of the producer's span when the message carries a W3C
+    /// <c>traceparent</c> header (EventService's relay sends it); without it, or when it is malformed, the span starts
+    /// a new trace and the message is handled all the same. Returns null when no listener is registered.
+    /// </summary>
+    private Activity? StartConsumerActivity(ConsumeResult<string?, byte[]> result)
+    {
+        var name = $"{result.Topic} process";
+        var headers = result.Message.Headers;
+        var activity = headers is not null
+            // Kafka tells a null header value apart from an empty one: a null traceparent is a missing one.
+            && headers.TryGetLastBytes("traceparent", out var traceParent)
+            && traceParent is not null
+            && ActivityContext.TryParse(
+                Encoding.UTF8.GetString(traceParent),
+                headers.TryGetLastBytes("tracestate", out var traceState) && traceState is not null
+                    ? Encoding.UTF8.GetString(traceState)
+                    : null,
+                isRemote: true,
+                out var parent)
+                ? OutboxTelemetry.ActivitySource.StartActivity(name, ActivityKind.Consumer, parent)
+                : OutboxTelemetry.ActivitySource.StartActivity(name, ActivityKind.Consumer);
+
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.system", "kafka");
+            activity.SetTag("messaging.destination.name", result.Topic);
+            activity.SetTag("messaging.operation.type", "process");
+            activity.SetTag("messaging.consumer.group.name", _options.GroupId);
+            activity.SetTag("messaging.destination.partition.id", result.Partition.Value.ToString(CultureInfo.InvariantCulture));
+            activity.SetTag("messaging.kafka.offset", result.Offset.Value);
+        }
+
+        return activity;
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using BookingService.Domain.Events;
@@ -193,6 +195,74 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
         Assert.Null(await FindEventAsync(eventId));
     }
 
+    [Fact]
+    public async Task A_message_is_handled_in_its_producer_s_trace_or_in_a_new_one_without_traceparent()
+    {
+        var traced = NewEventId();
+        var untraced = NewEventId();
+        var producer = new ActivityContext(
+            ActivityTraceId.CreateRandom(), ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded);
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OutboxTelemetry.ActivitySourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Enqueue
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var traceParent = $"00-{producer.TraceId}-{producer.SpanId}-01";
+        await ProduceAsync(
+            new Headers { { "traceparent", Encoding.UTF8.GetBytes(traceParent) } },
+            (traced, EventJson.Message(traced, 1)));
+        await ProduceAsync((untraced, EventJson.Message(untraced, 1)));
+
+        await using var consumer = await StartAsync();
+        await WaitForEventAsync(traced, version: 1);
+        await WaitForEventAsync(untraced, version: 1);
+
+        // Other tests run their own topics through the same source.
+        List<Activity> ours = [];
+        var deadline = DateTime.UtcNow + Timeout;
+        while (ours.Count < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            ours = spans.Where(span => (string?)span.GetTagItem("messaging.destination.name") == _topic).ToList();
+        }
+
+        Assert.Equal(2, ours.Count);
+        Assert.All(ours, span =>
+        {
+            Assert.Equal(ActivityKind.Consumer, span.Kind);
+            Assert.Equal($"{_topic} process", span.DisplayName);
+            Assert.Equal("kafka", span.GetTagItem("messaging.system"));
+            Assert.Equal(_group, span.GetTagItem("messaging.consumer.group.name"));
+        });
+        var joined = Assert.Single(ours, span => span.TraceId == producer.TraceId);
+        Assert.Equal(producer.SpanId, joined.ParentSpanId);
+        var root = Assert.Single(ours, span => span.TraceId != producer.TraceId);
+        Assert.Equal(default, root.ParentSpanId);
+    }
+
+    [Fact]
+    public async Task A_null_or_malformed_trace_header_does_not_stop_the_message()
+    {
+        var nullHeader = NewEventId();
+        var malformed = NewEventId();
+        // Kafka keeps a null header value apart from an empty one.
+        await ProduceAsync(
+            new Headers { { "traceparent", null }, { "tracestate", null } },
+            (nullHeader, EventJson.Message(nullHeader, 1)));
+        await ProduceAsync(
+            new Headers { { "traceparent", Encoding.UTF8.GetBytes("not-a-traceparent") } },
+            (malformed, EventJson.Message(malformed, 1)));
+
+        await using var consumer = await StartAsync();
+
+        await WaitForEventAsync(nullHeader, version: 1);
+        await WaitForEventAsync(malformed, version: 1);
+    }
+
     private Guid NewEventId()
     {
         var id = Guid.NewGuid();
@@ -211,7 +281,9 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
         return new RunningConsumer(consumer);
     }
 
-    private async Task ProduceAsync(params (Guid Key, string Value)[] messages)
+    private Task ProduceAsync(params (Guid Key, string Value)[] messages) => ProduceAsync(null, messages);
+
+    private async Task ProduceAsync(Headers? headers, params (Guid Key, string Value)[] messages)
     {
         using var producer = new ProducerBuilder<string, byte[]>(
             new ProducerConfig { BootstrapServers = _kafka.BootstrapServers, Acks = Acks.All }).Build();
@@ -219,7 +291,7 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
         {
             await producer.ProduceAsync(
                 _topic,
-                new Message<string, byte[]> { Key = key.ToString(), Value = Encoding.UTF8.GetBytes(value) });
+                new Message<string, byte[]> { Key = key.ToString(), Value = Encoding.UTF8.GetBytes(value), Headers = headers });
         }
     }
 
