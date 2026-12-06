@@ -19,8 +19,7 @@ public class EventSeedingIntegrationTests
         var fetchedEvent = InMemoryEventCatalog.DefaultEvent;
         Assert.NotNull(fetchedEvent);
         Assert.Equal("Rock Fest 2026", fetchedEvent.Name);
-        Assert.Equal("The Rockers", fetchedEvent.ArtistName);
-        Assert.Equal("Estadio Nacional", fetchedEvent.VenueName);
+        Assert.Equal("The Rockers", fetchedEvent.Artist);
 
         // Assert: Venue seats match the default inventory legend (A-1..A-50)
         var venueSeats = InMemoryVenueSeatCatalog.DefaultVenueSeats;

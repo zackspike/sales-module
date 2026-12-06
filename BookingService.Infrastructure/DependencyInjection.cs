@@ -1,6 +1,7 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure.Caching;
+using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Payments;
 using BookingService.Infrastructure.Persistence;
@@ -21,6 +22,9 @@ public static class DependencyInjection
     // still running.
     private static readonly TimeSpan CommandTimeoutSlack = TimeSpan.FromSeconds(5);
 
+    // Each request of the initial load of events; a failed load is retried as a whole.
+    private static readonly TimeSpan EventServiceTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Registers infrastructure services. If a PostgreSQL connection string ("DefaultConnection")
     /// is configured, it registers EF Core with Postgres repositories. Otherwise, it falls back
@@ -29,7 +33,8 @@ public static class DependencyInjection
     /// idempotency store and event seats cache; without it, sessions and seat locks are kept in memory
     /// and nothing is cached.
     /// With PostgreSQL, the purchase sale repository and the <c>ticketSold</c> outbox are registered too, and a
-    /// Kafka connection string ("Kafka", the bootstrap servers) adds the relay that publishes the outbox.
+    /// Kafka connection string ("Kafka", the bootstrap servers) adds the relay that publishes the outbox and the
+    /// consumer that copies EventService's <c>events.lifecycle</c> into the events table.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -52,6 +57,7 @@ public static class DependencyInjection
             services.AddScoped<ITicketSoldOutbox, PostgresTicketSoldOutbox>();
 
             AddOutboxRelay(services, configuration!);
+            AddEventLifecycleConsumer(services, configuration!);
         }
         else
         {
@@ -186,5 +192,69 @@ public static class DependencyInjection
             outbox.PublishTimeout,
             sp.GetRequiredService<ILogger<KafkaOutboxPublisher>>()));
         services.AddHostedService<OutboxRelay>();
+    }
+
+    /// <summary>
+    /// Registers the consumer of EventService's <c>events.lifecycle</c> when <c>ConnectionStrings:Kafka</c> is set;
+    /// without it nothing is consumed and the events table is not fed. The consumer loads the current state from
+    /// EventService's public endpoints first, so <c>EventService:BaseUrl</c> is then required.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <c>EventService:BaseUrl</c> is missing or not an absolute http(s) URL, <c>EventLifecycle:Topic</c> is not a
+    /// valid Kafka topic name, or <c>EventLifecycle:GroupId</c> is empty.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <c>EventLifecycle:RetryDelay</c> is not positive or does not fit in a delay's milliseconds.
+    /// </exception>
+    private static void AddEventLifecycleConsumer(IServiceCollection services, IConfiguration configuration)
+    {
+        var kafkaBootstrapServers = configuration.GetConnectionString("Kafka");
+        if (string.IsNullOrWhiteSpace(kafkaBootstrapServers))
+        {
+            return;
+        }
+
+        var eventServiceUrl = configuration["EventService:BaseUrl"];
+        if (!Uri.TryCreate(eventServiceUrl, UriKind.Absolute, out var baseUrl)
+            || (baseUrl.Scheme != Uri.UriSchemeHttp && baseUrl.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException(
+                "EventService:BaseUrl must be an absolute http or https URL when ConnectionStrings:Kafka is set "
+                + $"(the events.lifecycle consumer loads the current events from it), not '{eventServiceUrl}'.",
+                "EventService:BaseUrl");
+        }
+
+        var options = configuration.GetSection("EventLifecycle").Get<EventLifecycleOptions>() ?? new EventLifecycleOptions();
+        if (string.IsNullOrEmpty(options.Topic)
+            || options.Topic.Length > MaxTopicNameLength
+            || options.Topic is "." or ".."
+            || !options.Topic.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+        {
+            throw new ArgumentException(
+                $"EventLifecycle:Topic must be 1 to {MaxTopicNameLength} ASCII letters, digits, '.', '_' or '-'.",
+                "EventLifecycle:Topic");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.GroupId))
+        {
+            throw new ArgumentException("EventLifecycle:GroupId must not be empty.", "EventLifecycle:GroupId");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.RetryDelay, TimeSpan.Zero, "EventLifecycle:RetryDelay");
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            options.RetryDelay, TimeSpan.FromMilliseconds(int.MaxValue), "EventLifecycle:RetryDelay");
+
+        services.AddScoped<PostgresEventReplica>();
+        services.AddHttpClient<EventServiceClient>(client =>
+        {
+            // With a trailing slash, the relative api/v1/events keeps a path prefix such as a gateway's.
+            client.BaseAddress = baseUrl.AbsoluteUri.EndsWith('/') ? baseUrl : new Uri(baseUrl.AbsoluteUri + "/");
+            client.Timeout = EventServiceTimeout;
+        });
+        services.AddHostedService(sp => new EventLifecycleConsumer(
+            kafkaBootstrapServers,
+            options,
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<ILogger<EventLifecycleConsumer>>()));
     }
 }

@@ -62,35 +62,37 @@ namespace BookingService.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("ArtistId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ArtistName")
+                    b.Property<string>("Artist")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
-
-                    b.Property<DateTime>("EventDateTime")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("EventSalesEndDateTime")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("EventSalesStartDateTime")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime>("SalesEndAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("SalesStartAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("VenueId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("VenueName")
+                    b.Property<int>("VenueMapVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Zones")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("jsonb");
 
                     b.HasKey("Id");
 

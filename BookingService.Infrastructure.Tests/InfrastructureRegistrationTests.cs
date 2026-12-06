@@ -1,4 +1,5 @@
 using BookingService.Application.Abstractions;
+using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,7 @@ public class InfrastructureRegistrationTests
 {
     private const string Postgres = "Host=localhost;Port=1;Database=x;Username=x;Password=x";
     private const string Kafka = "localhost:1";
+    private const string EventService = "http://event-service.test/";
 
     [Fact]
     public void Postgres_and_Kafka_register_the_sale_the_outbox_and_the_relay()
@@ -19,6 +21,7 @@ public class InfrastructureRegistrationTests
         {
             ["ConnectionStrings:DefaultConnection"] = Postgres,
             ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = EventService,
             ["Outbox:PollInterval"] = "00:00:02",
             ["Kafka:TopicPrefix"] = "custom."
         });
@@ -91,6 +94,7 @@ public class InfrastructureRegistrationTests
         {
             ["ConnectionStrings:DefaultConnection"] = Postgres,
             ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = EventService,
             [key] = value
         });
 
@@ -106,6 +110,95 @@ public class InfrastructureRegistrationTests
         {
             ["ConnectionStrings:DefaultConnection"] = Postgres,
             ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = EventService,
+            [key] = value
+        }));
+
+        Assert.Contains(key, exception.Message);
+    }
+
+    [Fact]
+    public void Postgres_and_Kafka_register_the_events_lifecycle_consumer()
+    {
+        var services = Register(new()
+        {
+            ["ConnectionStrings:DefaultConnection"] = Postgres,
+            ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = EventService
+        });
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Single(provider.GetServices<IHostedService>().OfType<EventLifecycleConsumer>());
+        using var scope = provider.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<EventServiceClient>());
+        Assert.Contains(services, d => d.ServiceType == typeof(PostgresEventReplica)
+            && d.Lifetime == ServiceLifetime.Scoped);
+    }
+
+    [Fact]
+    public void Without_Kafka_nothing_is_consumed_and_EventService_is_not_needed()
+    {
+        var services = Register(new() { ["ConnectionStrings:DefaultConnection"] = Postgres });
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Empty(provider.GetServices<IHostedService>().OfType<EventLifecycleConsumer>());
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(EventServiceClient));
+    }
+
+    [Fact]
+    public void Without_Postgres_nothing_is_consumed_even_with_Kafka()
+    {
+        var services = Register(new() { ["ConnectionStrings:Kafka"] = Kafka });
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Empty(provider.GetServices<IHostedService>().OfType<EventLifecycleConsumer>());
+    }
+
+    public static TheoryData<string?> InvalidEventServiceUrls => new()
+    {
+        null,
+        "",
+        "event-service",
+        "/api/v1/events",
+        "ftp://event-service.test/"
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidEventServiceUrls))]
+    public void With_Kafka_a_missing_or_invalid_EventService_url_fails_at_startup(string? url)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => Register(new()
+        {
+            ["ConnectionStrings:DefaultConnection"] = Postgres,
+            ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = url
+        }));
+
+        Assert.Equal("EventService:BaseUrl", exception.ParamName);
+    }
+
+    public static TheoryData<string, string> InvalidConsumerOptions => new()
+    {
+        { "EventLifecycle:Topic", "events lifecycle" },
+        { "EventLifecycle:Topic", "events/lifecycle" },
+        { "EventLifecycle:Topic", ".." },
+        { "EventLifecycle:Topic", new string('a', 250) },
+        { "EventLifecycle:GroupId", " " },
+        { "EventLifecycle:RetryDelay", "00:00:00" },
+        { "EventLifecycle:RetryDelay", "-00:00:01" },
+        // Above int.MaxValue milliseconds (about 24.8 days).
+        { "EventLifecycle:RetryDelay", "30.00:00:00" }
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidConsumerOptions))]
+    public void Invalid_consumer_options_fail_at_startup(string key, string value)
+    {
+        var exception = Assert.ThrowsAny<ArgumentException>(() => Register(new()
+        {
+            ["ConnectionStrings:DefaultConnection"] = Postgres,
+            ["ConnectionStrings:Kafka"] = Kafka,
+            ["EventService:BaseUrl"] = EventService,
             [key] = value
         }));
 
