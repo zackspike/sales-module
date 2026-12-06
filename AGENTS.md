@@ -52,7 +52,8 @@ present) of the relay's producer span, which continues the purchase's trace; a c
 With the same `ConnectionStrings__Kafka` and PostgreSQL, Booking also consumes EventService's `events.lifecycle`
 (group `booking-service`, `EventLifecycle:Topic`/`GroupId`) into its `events` table, and then
 `EventService:BaseUrl` is required: the API does not start without it. Each message carries the full event and is
-an upsert that drops a `version` lower or equal to the stored one. On the group's first start, or when the 7-day
+an upsert that drops a `version` lower or equal to the stored one, handled in a consumer span that continues the
+producer's trace from the message's `traceparent` header (a new trace without it). On the group's first start, or when the 7-day
 retention removed messages it never read, the published events are loaded from `GET /api/v1/events` first. A
 message that cannot be read is logged and skipped. As EventService's contract asks, the load is retried only on a
 timeout, `429` or `503` (or the gateway's `502`/`504`), with exponential backoff and jitter (from `EventLifecycle:RetryDelay` up to 5 minutes) and
