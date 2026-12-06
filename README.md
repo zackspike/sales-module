@@ -169,12 +169,12 @@ one use-case call and is labelled only by `status`, the use case's result enum; 
 
 | Metric | Use case | `status` values |
 |---|---|---|
-| `booking.purchase_sessions` | `POST /purchase` | `StartPurchaseStatus` (`Started`, `Invalid`) |
+| `booking.purchase.sessions` | `POST /purchase` | `StartPurchaseStatus` (`Started`, `Invalid`) |
 | `booking.seat.reservations` | hold a seat | `HoldSeatStatus` (`Held`, `AlreadySold`, `HeldByAnotherPurchase`, `SeatLimitReached`, …) |
 | `booking.seat.releases` | release a held seat | `ReleaseHeldSeatStatus` |
 | `booking.payments` | `/startpayment` | `StartPaymentStatus` (`Started`, `PaymentUnavailable`, `PaymentTimeout`, …) |
 | `booking.purchases` | `/purchase/pay` | `ConfirmPurchaseStatus` (`Purchased`, `Replayed`, `AlreadySold`, `IdempotencyKeyConflict`, …) |
-| `booking.post_commit_store_failures` | after a paid sale | label `store`: `purchase session`, `seat lock`, `event seats cache` |
+| `booking.purchase.store_failures` | after a paid sale | label `store`: `purchase_session`, `seat_lock`, `event_seats_cache` |
 
 Expired sessions show up as `status="SessionExpired"` on the use case that found them. Each use case also opens a span
 (`StartPurchase`, `HoldSeat`, `ReleaseHeldSeat`, `StartPayment`, `ConfirmPurchase`) under the HTTP span, tagged with

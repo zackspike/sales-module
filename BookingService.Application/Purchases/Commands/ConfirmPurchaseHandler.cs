@@ -256,20 +256,20 @@ public sealed class ConfirmPurchaseHandler
             purchase.Release(sale.Seat.Id);
         }
 
-        await BestEffortAsync("purchase session", purchase.Id, () =>
+        await BestEffortAsync("purchase_session", purchase.Id, () =>
             _sessions.SaveAsync(purchase, CancellationToken.None));
 
         var holder = PurchaseSeatLockHolder.Of(purchase.Id);
 
         foreach (var sale in sales)
         {
-            await BestEffortAsync("seat lock", purchase.Id, () =>
+            await BestEffortAsync("seat_lock", purchase.Id, () =>
                 _eventSeatLocks.ReleaseAsync(sale.Seat.Id, holder, CancellationToken.None));
         }
 
         foreach (var eventId in sales.Select(sale => sale.Seat.EventId).Distinct())
         {
-            await BestEffortAsync("event seats cache", purchase.Id, () =>
+            await BestEffortAsync("event_seats_cache", purchase.Id, () =>
                 _eventSeatsCache.InvalidateAsync(eventId, CancellationToken.None));
         }
     }

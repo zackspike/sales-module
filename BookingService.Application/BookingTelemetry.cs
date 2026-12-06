@@ -23,7 +23,7 @@ public static class BookingTelemetry
     private static readonly Meter Meter = new(Name);
 
     internal static readonly Counter<long> PurchaseSessions = Meter.CreateCounter<long>(
-        "booking.purchase_sessions", description: "Purchase sessions requested, by StartPurchaseStatus.");
+        "booking.purchase.sessions", description: "Purchase sessions requested, by StartPurchaseStatus.");
 
     internal static readonly Counter<long> SeatReservations = Meter.CreateCounter<long>(
         "booking.seat.reservations", description: "Seat holds, by HoldSeatStatus.");
@@ -38,7 +38,7 @@ public static class BookingTelemetry
         "booking.purchases", description: "Purchase confirmations (capture and sale), by ConfirmPurchaseStatus.");
 
     internal static readonly Counter<long> PostCommitStoreFailures = Meter.CreateCounter<long>(
-        "booking.post_commit_store_failures",
+        "booking.purchase.store_failures",
         description: "Stores that could not be updated after a committed sale, by store.");
 
     /// <summary>Starts the use case's span; null when nothing listens.</summary>
