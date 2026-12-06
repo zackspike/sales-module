@@ -34,6 +34,14 @@ public sealed class StartPaymentHandler
 
     public async Task<StartPaymentResult> HandleAsync(StartPaymentCommand command, CancellationToken cancellationToken)
     {
+        using var activity = BookingTelemetry.StartUseCase("StartPayment");
+        var result = await HandleCoreAsync(command, cancellationToken);
+        BookingTelemetry.Record(activity, BookingTelemetry.Payments, result.Status);
+        return result;
+    }
+
+    private async Task<StartPaymentResult> HandleCoreAsync(StartPaymentCommand command, CancellationToken cancellationToken)
+    {
         var purchase = await _sessions.GetAsync(command.PurchaseId, cancellationToken);
         if (purchase is null)
         {

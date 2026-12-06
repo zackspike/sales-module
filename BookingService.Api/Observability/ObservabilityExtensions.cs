@@ -1,3 +1,4 @@
+using BookingService.Application;
 using BookingService.Infrastructure.Messaging;
 using Npgsql;
 using OpenTelemetry.Metrics;
@@ -31,7 +32,9 @@ public static class ObservabilityExtensions
                 .AddNpgsql()
                 .AddHttpClientInstrumentation()
                 // The outbox relay's producer spans: they continue the purchase trace in the background.
-                .AddSource(OutboxTelemetry.ActivitySourceName);
+                .AddSource(OutboxTelemetry.ActivitySourceName)
+                // One span per use case, under the HTTP span, tagged with its result status.
+                .AddSource(BookingTelemetry.Name);
 
             // AddInfrastructure only registers IConnectionMultiplexer when Redis is configured, and
             // the instrumentation resolves it from the container.
@@ -62,6 +65,8 @@ public static class ObservabilityExtensions
                 .AddNpgsqlInstrumentation()
                 // GC, heap, thread pool and exceptions. Built into .NET, so no instrumentation package.
                 .AddMeter("System.Runtime")
+                // The booking flow's outcome counters (booking.*), labelled only by result status.
+                .AddMeter(BookingTelemetry.Name)
                 // Without a filter the SDK attaches no exemplar and a histogram bucket cannot open
                 // its trace in Tempo. Trace-based is the specification's default.
                 .SetExemplarFilter(ExemplarFilterType.TraceBased);

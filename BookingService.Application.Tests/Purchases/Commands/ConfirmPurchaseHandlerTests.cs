@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using BookingService.Application;
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases;
 using BookingService.Application.Purchases.Commands;
@@ -424,6 +427,67 @@ public class ConfirmPurchaseHandlerTests
         Assert.Equal(EventSeatStatus.Available, seat.Status);
         Assert.Equal(0, context.Payment.CaptureCalls);
         Assert.Empty(context.Outbox.Committed);
+    }
+
+    [Fact]
+    public async Task Outcomes_are_counted_by_status_only_and_tagged_on_the_use_case_span()
+    {
+        // Listeners see the whole process, so this lives in the class whose tests run the handler one at a time.
+        var counted = new List<KeyValuePair<string, object?>[]>();
+        using var meters = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == BookingTelemetry.Name && instrument.Name == "booking.purchases")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            }
+        };
+        meters.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            Assert.Equal(1, value);
+            lock (counted)
+            {
+                counted.Add(tags.ToArray());
+            }
+        });
+        meters.Start();
+
+        var spans = new List<Activity>();
+        using var activities = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == BookingTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.OperationName == "ConfirmPurchase")
+                {
+                    lock (spans)
+                    {
+                        spans.Add(activity);
+                    }
+                }
+            }
+        };
+        ActivitySource.AddActivityListener(activities);
+
+        var seat = Seat();
+        var context = new Context([seat]);
+        var session = context.SessionHolding(seat);
+        var key = Guid.NewGuid();
+        var handler = context.Handler();
+
+        await handler.HandleAsync(new(session.Id, key), CancellationToken.None);
+        await handler.HandleAsync(new(session.Id, key), CancellationToken.None);
+        await handler.HandleAsync(new(Guid.NewGuid(), Guid.NewGuid()), CancellationToken.None);
+
+        string[] expected = ["Purchased", "Replayed", "SessionExpired"];
+        // The status is the counter's only label: no purchase, event or seat id.
+        Assert.All(counted, tags => Assert.Equal(BookingTelemetry.StatusTag, Assert.Single(tags).Key));
+        Assert.Equal(expected, counted.Select(tags => tags[0].Value));
+        Assert.Equal(expected, spans.Select(span => span.GetTagItem(BookingTelemetry.StatusTag)));
+        Assert.DoesNotContain(spans.SelectMany(span => span.Tags), tag => tag.Value == session.Id.ToString());
     }
 
     private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, Guid.NewGuid(), ZoneId);
