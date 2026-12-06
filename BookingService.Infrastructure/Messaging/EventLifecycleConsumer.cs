@@ -257,10 +257,14 @@ public sealed class EventLifecycleConsumer : BackgroundService
         var name = $"{result.Topic} process";
         var headers = result.Message.Headers;
         var activity = headers is not null
+            // Kafka tells a null header value apart from an empty one: a null traceparent is a missing one.
             && headers.TryGetLastBytes("traceparent", out var traceParent)
+            && traceParent is not null
             && ActivityContext.TryParse(
                 Encoding.UTF8.GetString(traceParent),
-                headers.TryGetLastBytes("tracestate", out var traceState) ? Encoding.UTF8.GetString(traceState) : null,
+                headers.TryGetLastBytes("tracestate", out var traceState) && traceState is not null
+                    ? Encoding.UTF8.GetString(traceState)
+                    : null,
                 isRemote: true,
                 out var parent)
                 ? OutboxTelemetry.ActivitySource.StartActivity(name, ActivityKind.Consumer, parent)

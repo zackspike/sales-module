@@ -244,6 +244,25 @@ public sealed class EventLifecycleConsumerTests : IClassFixture<KafkaFixture>, I
         Assert.Equal(default, root.ParentSpanId);
     }
 
+    [Fact]
+    public async Task A_null_or_malformed_trace_header_does_not_stop_the_message()
+    {
+        var nullHeader = NewEventId();
+        var malformed = NewEventId();
+        // Kafka keeps a null header value apart from an empty one.
+        await ProduceAsync(
+            new Headers { { "traceparent", null }, { "tracestate", null } },
+            (nullHeader, EventJson.Message(nullHeader, 1)));
+        await ProduceAsync(
+            new Headers { { "traceparent", Encoding.UTF8.GetBytes("not-a-traceparent") } },
+            (malformed, EventJson.Message(malformed, 1)));
+
+        await using var consumer = await StartAsync();
+
+        await WaitForEventAsync(nullHeader, version: 1);
+        await WaitForEventAsync(malformed, version: 1);
+    }
+
     private Guid NewEventId()
     {
         var id = Guid.NewGuid();
