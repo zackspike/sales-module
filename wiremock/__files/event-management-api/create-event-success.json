@@ -1,10 +1,33 @@
 {
   "artist": "artist",
   "created_at": "2026-01-01T12:00:00Z",
-  "date": "2026-01-01T12:00:00Z",
+  "currency": "USD",
+  "description": "description",
+  "doors_open_at": "2026-01-01T12:00:00Z",
+  "event_starts_at": "2026-01-01T12:00:00Z",
   "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "message": "message",
   "name": "name",
-  "status": "status",
-  "venue_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  "organizer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "poster_url": "poster_url",
+  "published_at": "2026-01-01T12:00:00Z",
+  "sales_window": {
+    "ends_at": "2026-01-01T12:00:00Z",
+    "starts_at": "2026-01-01T12:00:00Z"
+  },
+  "status": "Draft",
+  "support_acts": [
+    "support_acts"
+  ],
+  "tour": "tour",
+  "updated_at": "2026-01-01T12:00:00Z",
+  "venue_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "venue_map_version": 0,
+  "version": 0,
+  "zones": [
+    {
+      "name": "name",
+      "price": 65000,
+      "venue_zone_id": "z-pit"
+    }
+  ]
 }

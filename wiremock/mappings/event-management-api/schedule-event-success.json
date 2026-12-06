@@ -1,0 +1,20 @@
+{
+  "name": "POST /api/v1/events/{id}/schedule",
+  "priority": 6,
+  "request": {
+    "method": "POST",
+    "urlPathTemplate": "/api/v1/events/{id}/schedule",
+    "pathParameters": {
+      "id": {
+        "matches": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "event-management-api/schedule-event-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

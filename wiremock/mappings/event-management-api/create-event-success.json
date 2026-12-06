@@ -2,7 +2,12 @@
   "name": "POST /api/v1/events",
   "request": {
     "method": "POST",
-    "urlPath": "/api/v1/events"
+    "urlPath": "/api/v1/events",
+    "headers": {
+      "Idempotency-Key": {
+        "matches": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
+    }
   },
   "response": {
     "status": 201,
