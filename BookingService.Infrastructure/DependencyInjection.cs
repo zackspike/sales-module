@@ -75,16 +75,13 @@ public static class DependencyInjection
             });
             services.AddSingleton<IPurchaseSessionStore, RedisPurchaseSessionStore>();
             services.AddSingleton<IEventSeatLockStore, RedisSeatLockStore>();
-            services.AddSingleton<IIdempotencyStore, RedisIdempotencyStore>();
             services.AddSingleton<IEventSeatsCache, RedisEventSeatsCache>();
         }
         else
         {
             services.AddSingleton<IPurchaseSessionStore, InMemoryPurchaseSessionStore>();
             services.AddSingleton<IEventSeatLockStore>(_ => new InMemorySeatLockStore());
-            services.AddSingleton<NoCache>();
-            services.AddSingleton<IIdempotencyStore>(sp => sp.GetRequiredService<NoCache>());
-            services.AddSingleton<IEventSeatsCache>(sp => sp.GetRequiredService<NoCache>());
+            services.AddSingleton<IEventSeatsCache, NoCache>();
         }
 
         AddPaymentGateway(services, configuration);

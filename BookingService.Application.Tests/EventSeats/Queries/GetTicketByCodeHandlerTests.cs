@@ -16,7 +16,7 @@ public class GetTicketByCodeHandlerTests
     {
         var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
         var repository = new FakeEventSeatRepository(seat);
-        var code = repository.RememberSale(Guid.NewGuid(), seat).Ticket.TicketCode;
+        var code = repository.AddSale(seat).Ticket.TicketCode;
 
         var ticket = await Handler(repository).HandleAsync(new($" {code} "), CancellationToken.None);
 
@@ -24,7 +24,7 @@ public class GetTicketByCodeHandlerTests
         Assert.Equal(seat.Id, ticket.EventSeatId);
         Assert.Equal(EventId, ticket.EventId);
         Assert.Equal("A-1", ticket.SeatNumber);
-        Assert.Equal("original", ticket.HolderName);
+        Assert.Equal("Jane Doe", ticket.HolderName);
         Assert.Equal(code, ticket.TicketCode);
     }
 

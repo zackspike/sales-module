@@ -104,18 +104,6 @@ public class RedisStoreTests
     }
 
     [RedisFact]
-    public async Task Idempotency_record_round_trips()
-    {
-        var store = new RedisIdempotencyStore(Redis.Value);
-        var key = Guid.NewGuid();
-        var record = new IdempotencyRecord(Guid.NewGuid(), _eventSeatId);
-
-        Assert.Null(await store.GetIdempotencyRecordAsync(key, CancellationToken.None));
-        await store.RememberAsync(key, record, Duration, CancellationToken.None);
-        Assert.Equal(record, await store.GetIdempotencyRecordAsync(key, CancellationToken.None));
-    }
-
-    [RedisFact]
     public async Task Event_seats_cache_round_trips_and_invalidates()
     {
         var cache = new RedisEventSeatsCache(Redis.Value);
