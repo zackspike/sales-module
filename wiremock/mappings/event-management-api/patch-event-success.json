@@ -1,0 +1,20 @@
+{
+  "name": "PATCH /api/v1/events/{id}",
+  "priority": 6,
+  "request": {
+    "method": "PATCH",
+    "urlPathTemplate": "/api/v1/events/{id}",
+    "pathParameters": {
+      "id": {
+        "matches": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "event-management-api/patch-event-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

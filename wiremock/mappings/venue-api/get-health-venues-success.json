@@ -1,0 +1,14 @@
+{
+  "name": "GET /venues/health",
+  "request": {
+    "method": "GET",
+    "urlPath": "/venues/health"
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "venue-api/get-health-venues-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

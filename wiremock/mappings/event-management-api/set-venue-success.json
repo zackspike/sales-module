@@ -1,0 +1,20 @@
+{
+  "name": "PUT /api/v1/events/{id}/venue",
+  "priority": 6,
+  "request": {
+    "method": "PUT",
+    "urlPathTemplate": "/api/v1/events/{id}/venue",
+    "pathParameters": {
+      "id": {
+        "matches": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "event-management-api/set-venue-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

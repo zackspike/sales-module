@@ -1,44 +1,31 @@
 {
-  "age_policy": "age_policy",
-  "artist": "artist",
-  "created_at": "2026-01-01T12:00:00Z",
-  "description": "description",
-  "event_type": "event_type",
-  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "media": [
+  "artist": "The Example Band",
+  "created_at": "2026-11-20T18:00:00Z",
+  "currency": "USD",
+  "description": "Local end-to-end test event.",
+  "doors_open_at": "2027-03-15T00:30:00Z",
+  "event_starts_at": "2027-03-15T02:00:00Z",
+  "id": "22222222-2222-2222-2222-222222222222",
+  "name": "Summer Night",
+  "organizer_id": "11111111-1111-1111-1111-111111111111",
+  "poster_url": null,
+  "published_at": "2026-11-20T18:00:00Z",
+  "sales_window": {
+    "ends_at": "2027-03-14T23:00:00Z",
+    "starts_at": "2026-12-01T16:00:00Z"
+  },
+  "status": "Scheduled",
+  "support_acts": [],
+  "tour": null,
+  "updated_at": "2026-11-20T18:00:00Z",
+  "venue_id": "33333333-3333-3333-3333-333333333333",
+  "venue_map_version": 1,
+  "version": 1,
+  "zones": [
     {
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "media_type": "media_type",
-      "url": "url"
+      "name": "General",
+      "price": 65000,
+      "venue_zone_id": "z-general"
     }
-  ],
-  "name": "name",
-  "organizer_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "pricing_tiers": [
-    {
-      "currency": "currency",
-      "description": "description",
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "name": "name",
-      "price": "price"
-    }
-  ],
-  "sales": [
-    {
-      "ends_at": "2026-01-01T12:00:00Z",
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "starts_at": "2026-01-01T12:00:00Z"
-    }
-  ],
-  "schedules": [
-    {
-      "ends_at": "2026-01-01T12:00:00Z",
-      "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-      "starts_at": "2026-01-01T12:00:00Z"
-    }
-  ],
-  "status": "status",
-  "terms": "terms",
-  "updated_at": "2026-01-01T12:00:00Z",
-  "venue_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  ]
 }
