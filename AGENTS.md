@@ -270,6 +270,10 @@ for the business model and use cases.
   bucket opens its trace, and no counter of our own for requests per second, which is
   `rate(http_server_request_duration_seconds_count[1m])`. Metric labels stay
   low-cardinality: route templates and status codes, never event, seat or session ids.
+- **The API applies pending migrations when it starts, in every environment but `Testing`:** the
+  deployment (malevolent-shrine) has no migration step, and v2.0.0 ran for days without `outbox_messages`
+  and `purchase_sales` while readiness stayed green. It runs before the hosted services start; an
+  unreachable database stops the start. EF Core locks the database while migrating, so replicas do not race.
 - **`Event` is a local replica fed by `events.lifecycle`:** reserve and purchase must not
   depend on EventService being up, and `event_seats` keeps its FK to `events`. The copy
   holds only what Booking uses (name, artist, venue and seat map version, dates, sales
@@ -310,4 +314,4 @@ When executing tasks or user requests, agents must follow the structured lifecyc
    - Run verification commands (`dotnet build`, `dotnet test`, `dotnet format --verify-no-changes`, and OpenAPI generation) when applicable.
    - Document validation status and findings in `.agents/current/auditor-report.md`.
 
-Detailed role guidelines are defined in `.agents/agents/analyst/agent.md`, `.agents/agents/editor/agent.md`, and `.agents/agents/auditor/agent.md`.
+Detailed role guidelines are defined in `.agents/agents/analyst/agent.md`, `.agents/agents/editor/agent.md`, and `.agents/agents/auditor/agent.md`.
