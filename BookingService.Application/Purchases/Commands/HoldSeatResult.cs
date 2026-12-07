@@ -16,6 +16,12 @@ public enum HoldSeatStatus
     /// <summary>The target event does not exist (HTTP 404, EVENT_NOT_FOUND).</summary>
     EventNotFound,
 
+    /// <summary>The event's sales window has not started yet (HTTP 409, SALES_NOT_OPEN).</summary>
+    SalesNotOpen,
+
+    /// <summary>The event's sales window has ended (HTTP 409, SALES_CLOSED).</summary>
+    SalesClosed,
+
     /// <summary>The event seat does not exist in the event (HTTP 404, SEAT_NOT_FOUND).</summary>
     EventSeatNotFound,
 
