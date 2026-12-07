@@ -5,6 +5,6 @@ namespace BookingService.Domain.Venues;
 /// The shared seat model agreed with VenueService.
 /// </summary>
 public sealed record VenueSeat(
-    Guid Id,
-    Guid ZoneId,
+    string Id,
+    string? ZoneId,
     string SeatNumber);

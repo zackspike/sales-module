@@ -1,3 +1,4 @@
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Venues;
 
@@ -6,37 +7,90 @@ namespace BookingService.Domain.Tests.EventSeats;
 public class EventInventoryFactoryTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid VenueId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly DateTime SalesStart = new(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Generates_one_available_event_seat_per_venue_seat()
+    public void Generates_available_seats_only_for_known_priced_zones()
     {
-        var zoneA = Guid.NewGuid();
-        var zoneB = Guid.NewGuid();
-        VenueSeat[] venueSeats =
-        [
-            new(Guid.NewGuid(), zoneA, "A-1"),
-            new(Guid.NewGuid(), zoneA, "A-2"),
-            new(Guid.NewGuid(), zoneB, "B-1")
-        ];
+        var @event = EventOf([new EventZone("zone-a", "A", 10), new EventZone("zone-unknown", "Unknown", 20)]);
+        var map = new VenueMap(
+            VenueId.ToString(),
+            3,
+            ["zone-a", "zone-b"],
+            [
+                new VenueSeat("seat-a", "zone-a", "A-1"),
+                new VenueSeat("seat-b", "zone-b", "B-1"),
+                new VenueSeat("seat-null", null, "C-1"),
+                new VenueSeat("seat-unknown", "zone-unknown", "D-1")
+            ]);
 
-        var eventSeats = EventInventoryFactory.GenerateEventSeats(EventId, venueSeats);
+        var seats = EventInventoryFactory.GenerateEventSeats(@event, map);
 
-        Assert.Equal(venueSeats.Length, eventSeats.Count);
-        Assert.All(eventSeats.Zip(venueSeats), pair =>
-        {
-            var (eventSeat, venueSeat) = pair;
-            Assert.Equal(EventId, eventSeat.EventId);
-            Assert.Equal(venueSeat.Id, eventSeat.VenueSeatId);
-            Assert.Equal(venueSeat.ZoneId, eventSeat.ZoneId);
-            Assert.Equal(EventSeatStatus.Available, eventSeat.Status);
-        });
+        var seat = Assert.Single(seats);
+        Assert.Equal("seat-a", seat.VenueSeatId);
+        Assert.Equal("zone-a", seat.ZoneId);
+        Assert.Equal("A-1", seat.SeatNumber);
+        Assert.Equal(EventSeatStatus.Available, seat.Status);
     }
 
     [Fact]
-    public void Generates_no_event_seats_for_a_venue_without_seats()
+    public void Rejects_a_map_for_another_venue_or_version()
     {
-        var eventSeats = EventInventoryFactory.GenerateEventSeats(EventId, []);
+        var @event = EventOf([]);
+        var wrongVenue = new VenueMap(Guid.NewGuid().ToString(), 3, [], []);
+        var wrongVersion = new VenueMap(VenueId.ToString(), 4, [], []);
 
-        Assert.Empty(eventSeats);
+        Assert.Throws<ArgumentException>(() => EventInventoryFactory.GenerateEventSeats(@event, wrongVenue));
+        Assert.Throws<ArgumentException>(() => EventInventoryFactory.GenerateEventSeats(@event, wrongVersion));
+    }
+
+    [Fact]
+    public void Initial_inventory_can_be_built_after_sales_start_unless_manual_inventory_is_sold_or_ticketed()
+    {
+        var @event = EventOf([]);
+        var seat = EventSeat.CreateAvailable(EventId, "seat-a", "zone-a", "A-1");
+
+        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, null, [], false, SalesStart.AddDays(1)));
+        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], false, SalesStart.AddDays(1)));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], true, SalesStart.AddDays(-1)));
+
+        seat.Sell(PurchaseHolding(seat), SalesStart.AddDays(-2));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], false, SalesStart.AddDays(-1)));
+    }
+
+    [Fact]
+    public void Marked_inventory_can_only_be_replaced_before_sales_start_without_sold_seats_or_tickets()
+    {
+        var @event = EventOf([]);
+        var marker = new EventInventorySnapshot(EventId, VenueId, 2);
+        var seat = EventSeat.CreateAvailable(EventId, "seat-a", "zone-a", "A-1");
+
+        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart.AddDays(-1)));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], true, SalesStart.AddDays(-1)));
+
+        seat.Sell(PurchaseHolding(seat), SalesStart.AddDays(-2));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart.AddDays(-1)));
+    }
+
+    private static Event EventOf(IReadOnlyList<EventZone> zones) => new(
+        EventId,
+        1,
+        "Test event",
+        "Test artist",
+        VenueId,
+        3,
+        SalesStart.AddDays(1),
+        SalesStart,
+        SalesStart.AddDays(2),
+        zones);
+
+    private static BookingService.Domain.Purchases.PurchaseSession PurchaseHolding(EventSeat seat)
+    {
+        var purchase = BookingService.Domain.Purchases.PurchaseSession.Start(
+            seat.EventId, "Buyer", "buyer@example.com", SalesStart.AddDays(-2), TimeSpan.FromMinutes(10));
+        purchase.Hold(seat.EventId, seat.Id, 1, SalesStart.AddDays(-2));
+        return purchase;
     }
 }

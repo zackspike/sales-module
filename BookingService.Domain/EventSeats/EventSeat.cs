@@ -7,8 +7,9 @@ public class EventSeat
 {
     public Guid Id { get; private set; }
     public Guid EventId { get; private set; }
-    public Guid VenueSeatId { get; private set; } // The physical seat associated. Value owned by VenueService.
-    public Guid ZoneId { get; private set; } // The zone of the seat for a specific event. Value owned by VenueService.
+    public string VenueSeatId { get; private set; } = string.Empty;
+    public string ZoneId { get; private set; } = string.Empty;
+    public string SeatNumber { get; private set; } = string.Empty;
 
     /// <summary>
     /// Sale status of the seat. Temporary reservations are not part of it.
@@ -23,14 +24,19 @@ public class EventSeat
     /// <summary>
     /// Creates a new available event seat for the given event, venue seat and zone. The seat is initially available for purchase.
     /// </summary>
-    public static EventSeat CreateAvailable(Guid eventId, Guid venueSeatId, Guid zoneId)
+    public static EventSeat CreateAvailable(Guid eventId, string venueSeatId, string zoneId, string seatNumber)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(venueSeatId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(zoneId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(seatNumber);
+
         return new EventSeat
         {
             Id = Guid.NewGuid(),
             EventId = eventId,
             VenueSeatId = venueSeatId,
             ZoneId = zoneId,
+            SeatNumber = seatNumber,
             Status = EventSeatStatus.Available
         };
     }
