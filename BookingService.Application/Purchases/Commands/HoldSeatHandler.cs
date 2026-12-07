@@ -59,7 +59,7 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionExpired);
         }
 
-        if (!await _eventCatalog.ExistsAsync(command.EventId, cancellationToken))
+        if (await _eventCatalog.GetAsync(command.EventId, cancellationToken) is null)
         {
             return HoldSeatResult.Failed(HoldSeatStatus.EventNotFound);
         }

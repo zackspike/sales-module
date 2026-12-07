@@ -38,9 +38,9 @@ public class GetEventSeatsHandlerTests
         Assert.NotNull(result);
         Assert.Equal(
             [
-                new EventSeatAvailability(free.Id, "A-1", EventSeatAvailabilityStatus.Available),
-                new EventSeatAvailability(locked.Id, "a-2", EventSeatAvailabilityStatus.Reserved),
-                new EventSeatAvailability(sold.Id, "B-1", EventSeatAvailabilityStatus.Sold)
+                new EventSeatAvailability(free.Id, "A-1", EventSeatAvailabilityStatus.Available, null, ZoneId, "Floor", 65_000),
+                new EventSeatAvailability(locked.Id, "a-2", EventSeatAvailabilityStatus.Reserved, null, ZoneId, "Floor", 65_000),
+                new EventSeatAvailability(sold.Id, "B-1", EventSeatAvailabilityStatus.Sold, null, ZoneId, "Floor", 65_000)
             ],
             result);
     }
@@ -50,7 +50,7 @@ public class GetEventSeatsHandlerTests
     {
         var seat = Seat("A-1");
         var cache = new FakeEventSeatsCache();
-        cache.Values[EventId] = [new EventSeatAvailability(seat.Id, "A-1", EventSeatAvailabilityStatus.Available)];
+        cache.Values[EventId] = [EventSeatAvailability.Of(seat, FakeEventCatalog.EventOf(EventId), EventSeatAvailabilityStatus.Available)];
         var locks = new FakeEventSeatLockStore();
         locks.TryAcquire(seat.Id, "buyer", TimeSpan.FromMinutes(10));
         var repository = new FakeEventSeatRepository(seat);

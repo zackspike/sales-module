@@ -134,7 +134,7 @@ public sealed class TracingTests
 
     private sealed class ThrowingEventCatalog : IEventCatalog
     {
-        public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
+        public Task<BookingService.Domain.Events.Event?> GetAsync(Guid eventId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Catalog unavailable.");
     }
 }

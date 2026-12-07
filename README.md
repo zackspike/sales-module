@@ -72,7 +72,9 @@ booking-service/
      `.../release` gives it back.
    * `POST /startpayment` gets the Payment token; `POST /purchase/pay` (with `Idempotency-Key`) sells every held seat
      and captures the payment. The same key returns the same tickets.
-   * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
+   * `GET /events/{eventId}/tickets` lists each seat with its `seatNumber` (the map's label), `row`, `zoneId`, and the
+     event's `zoneName` and `price` (thousandths of a dollar) for that zone.
+     It is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
      `GET .../availability` reports `Reserved` for a locked seat.
 
    **Payment mock:** Development points `Payment:BaseUrl` to the WireMock container of `docker-compose.yml`

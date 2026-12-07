@@ -54,7 +54,7 @@ public sealed class ReleaseHeldSeatHandler
             return ReleaseHeldSeatResult.Of(ReleaseHeldSeatStatus.SessionExpired);
         }
 
-        if (!await _eventCatalog.ExistsAsync(command.EventId, cancellationToken))
+        if (await _eventCatalog.GetAsync(command.EventId, cancellationToken) is null)
         {
             return ReleaseHeldSeatResult.Of(ReleaseHeldSeatStatus.EventNotFound);
         }

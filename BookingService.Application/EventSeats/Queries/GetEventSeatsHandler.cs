@@ -39,14 +39,14 @@ public sealed class GetEventSeatsHandler
         var eventSeats = await _eventSeatsCache.GetAsync(query.EventId, cancellationToken);
         if (eventSeats is null)
         {
-            if (!await _eventCatalog.ExistsAsync(query.EventId, cancellationToken))
+            if (await _eventCatalog.GetAsync(query.EventId, cancellationToken) is not { } @event)
             {
                 return null;
             }
 
             var stored = await _eventSeatRepository.GetByEventAsync(query.EventId, cancellationToken);
             eventSeats = stored
-                .Select(es => new EventSeatAvailability(es.Id, es.Label, StoredStatusOf(es)))
+                .Select(es => EventSeatAvailability.Of(es, @event, StoredStatusOf(es)))
                 .OrderBy(es => es.SeatNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             await _eventSeatsCache.SetAsync(query.EventId, eventSeats, cancellationToken);

@@ -32,7 +32,7 @@ public sealed class GetEventSeatAvailabilityHandler
         GetEventSeatAvailabilityQuery query,
         CancellationToken cancellationToken)
     {
-        if (!await _eventCatalog.ExistsAsync(query.EventId, cancellationToken))
+        if (await _eventCatalog.GetAsync(query.EventId, cancellationToken) is not { } @event)
         {
             return null;
         }
@@ -52,6 +52,6 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        return new EventSeatAvailability(eventSeat.Id, eventSeat.Label, status);
+        return EventSeatAvailability.Of(eventSeat, @event, status);
     }
 }

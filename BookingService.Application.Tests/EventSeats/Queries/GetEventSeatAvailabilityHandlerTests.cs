@@ -61,6 +61,19 @@ public class GetEventSeatAvailabilityHandlerTests
     }
 
 
+    [Fact]
+    public async Task The_seat_carries_its_row_and_its_zone_name_and_price_for_the_event()
+    {
+        var priced = Seat();
+        var unpriced = EventSeat.CreateAvailable(EventId, "s-box", "box", "7", null);
+
+        var pricedResult = await Handler(priced, new FakeEventSeatLockStore()).HandleAsync(new(EventId, priced.Id), CancellationToken.None);
+        var unpricedResult = await Handler(unpriced, new FakeEventSeatLockStore()).HandleAsync(new(EventId, unpriced.Id), CancellationToken.None);
+
+        Assert.Equal(("A", "floor", "Floor", 65_000L), (pricedResult!.Row, pricedResult.ZoneId, pricedResult.ZoneName, pricedResult.Price));
+        Assert.Equal((null, "box", null, null), (unpricedResult!.Row, unpricedResult.ZoneId, unpricedResult.ZoneName, unpricedResult.Price));
+    }
+
     private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "A-1", "A");
 
     private static GetEventSeatAvailabilityHandler Handler(

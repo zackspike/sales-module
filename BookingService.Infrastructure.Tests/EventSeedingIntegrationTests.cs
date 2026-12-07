@@ -15,7 +15,7 @@ public class EventSeedingIntegrationTests
         var defaultEvent = InMemoryEventCatalog.DefaultEvent;
 
         // Assert: Event exists in catalog with contract specification (ALIGN-01)
-        Assert.True(await catalog.ExistsAsync(defaultEvent.Id, CancellationToken.None));
+        Assert.Equal(defaultEvent, await catalog.GetAsync(defaultEvent.Id, CancellationToken.None));
         var fetchedEvent = InMemoryEventCatalog.DefaultEvent;
         Assert.NotNull(fetchedEvent);
         Assert.Equal("Rock Fest 2026", fetchedEvent.Name);

@@ -1,4 +1,5 @@
 using BookingService.Application.Abstractions;
+using BookingService.Domain.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace BookingService.Infrastructure.Persistence;
@@ -12,8 +13,6 @@ public class PostgresEventCatalog : IEventCatalog
         _dbContext = dbContext;
     }
 
-    public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken)
-    {
-        return _dbContext.Events.AnyAsync(e => e.Id == eventId, cancellationToken);
-    }
+    public Task<Event?> GetAsync(Guid eventId, CancellationToken cancellationToken) =>
+        _dbContext.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == eventId, cancellationToken);
 }

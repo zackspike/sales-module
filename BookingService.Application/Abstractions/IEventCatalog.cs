@@ -1,13 +1,15 @@
+using BookingService.Domain.Events;
+
 namespace BookingService.Application.Abstractions;
 
 /// <summary>
-/// Data from EventService. Read-only.
-/// Used to reject requests for unknown events (404).
+/// Data from EventService (Booking's replica of it). Read-only.
+/// Used to reject requests for unknown events (404) and to read their zones and sales window.
 /// </summary>
 public interface IEventCatalog
 {
     /// <summary>
-    /// Returns true if the event with the given id exists, false otherwise.
+    /// Returns the event with the given id, or null if it does not exist.
     /// </summary>
-    Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken);
+    Task<Event?> GetAsync(Guid eventId, CancellationToken cancellationToken);
 }

@@ -29,6 +29,6 @@ public class InMemoryEventCatalog : IEventCatalog
         _events.TryAdd(DefaultEvent.Id, DefaultEvent);
     }
 
-    public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
-        Task.FromResult(_events.ContainsKey(eventId));
+    public Task<Event?> GetAsync(Guid eventId, CancellationToken cancellationToken) =>
+        Task.FromResult(_events.GetValueOrDefault(eventId));
 }

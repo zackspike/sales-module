@@ -108,7 +108,7 @@ public class RedisStoreTests
     {
         var cache = new RedisEventSeatsCache(Redis.Value);
         var eventId = Guid.NewGuid();
-        var seats = new List<EventSeatAvailability> { new(_eventSeatId, "A-1", EventSeatAvailabilityStatus.Sold) };
+        var seats = new List<EventSeatAvailability> { new(_eventSeatId, "12", EventSeatAvailabilityStatus.Sold, "A", "floor", "Floor", 65_000) };
 
         await cache.SetAsync(eventId, seats, CancellationToken.None);
         Assert.Equal(seats, await cache.GetAsync(eventId, CancellationToken.None));

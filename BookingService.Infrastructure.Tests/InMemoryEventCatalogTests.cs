@@ -10,7 +10,7 @@ public class InMemoryEventCatalogTests
     [Fact]
     public async Task Known_event_exists()
     {
-        Assert.True(await _catalog.ExistsAsync(
+        Assert.Equal(InMemoryEventCatalog.DefaultEvent, await _catalog.GetAsync(
             InMemoryEventCatalog.DefaultEvent.Id,
             CancellationToken.None));
     }
@@ -18,7 +18,7 @@ public class InMemoryEventCatalogTests
     [Fact]
     public async Task Unknown_event_does_not_exist()
     {
-        Assert.False(await _catalog.ExistsAsync(
+        Assert.Null(await _catalog.GetAsync(
             Guid.NewGuid(),
             CancellationToken.None));
     }
