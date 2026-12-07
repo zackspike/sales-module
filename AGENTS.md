@@ -62,6 +62,9 @@ Migrations contain no seed data: a new PostgreSQL database starts empty. Only th
 fallback (no `ConnectionStrings__DefaultConnection`) preloads a dummy event with 50 seats. It has no
 `IPurchaseSaleRepository`, so in Development (`ValidateOnBuild`) the Api needs PostgreSQL to start.
 
+Event inventories are built from VenueService only when `VenueService:BaseUrl` is set (then `Auth:BaseUrl`,
+`Auth:Username` and `Auth:Password` are required); Development points both to the WireMock mock, whose `venue-api`
+and `auth-api` stubs are generated with `scripts/openapitowiremock.exe` from `wiremock/specs/`.
 The Payment client is registered only when `Payment:BaseUrl` is set; payment is never faked in-process.
 Development points it to the WireMock mock of `docker-compose.yml` (`http://localhost:3001/`), whose
 `payment-api` stubs answer successfully, except that `/capture` answers 409 until the Frontend's `PATCH /authorize`
@@ -278,15 +281,16 @@ for the business model and use cases.
   window, priced zones) and EventService's `version`, which decides whether a message is
   newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
   never by a message; the window is stored but no use case enforces it yet.
-- **Open — VenueService integration:** there is no `VenueSeat` table (`VenueSeatId` and
-  `ZoneId` are plain ids). The seats of an event are those of the pinned seat map
-  (`GET /venues/{venue_id}/map?version={venue_map_version}`) whose `zone` is a zone's
-  `venue_zone_id`, but that endpoint has no service role for Booking yet, so event seats
-  are not created from it. Options:
-  - Local replica, synchronized from VenueService: `VenueSeat` is on the hot paths, so it
-    benefits most, and FKs/joins are possible.
-  - Remote lookup (possibly cached): no duplicated data, but every request depends on
-    VenueService.
+- **Event seats are a snapshot of the pinned seat map:** the seats of an event are those of
+  `GET /venues/{venue_id}/map?version={venue_map_version}` whose `zone` is one of the event's priced
+  zones (`venue_zone_id`), copied when the event arrives. A map version never changes, so it is read
+  once: no `VenueSeat` table, no call to VenueService on reserve or purchase, and they keep working
+  while it is down (a new event only waits for its seats). If the event changes its venue or map
+  version before sales open, the inventory is rebuilt; after, it is kept (EventService locks the event
+  when sales open). Venues reads maps only with a partner role, so Booking logs in to Auth with a
+  partner account (`Auth:*`); a service role would only change that configuration. Rejected:
+  - A synchronized `VenueSeat` table: nothing to keep in sync, since versions are immutable.
+  - Remote lookup (possibly cached): every request would depend on VenueService.
 
 ### Workflow Protocol
 

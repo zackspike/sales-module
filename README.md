@@ -62,6 +62,8 @@ booking-service/
    `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
    With it, the `events` table is also fed from EventService's topic `events.lifecycle`, which needs
    `EventService:BaseUrl` to load the published events on the first start (the API does not start without it).
+   With `VenueService:BaseUrl` (Development points it and `Auth:BaseUrl` to the WireMock mock), the seats of each
+   stored event are built from the seat map version it pins: once per map version, never on the purchase path.
 
    **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
    * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
@@ -164,6 +166,10 @@ deployment manifest.
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
+| `VenueService__BaseUrl` | unset | VenueService, from which the seats of each stored event are built: `GET venues/{venue_id}/map?version={venue_map_version}`, keeping only seats of the event's priced zones. Read once per event and map version, when `events.lifecycle` stores it and then every `SyncInterval` until it succeeds; reserve and purchase never call it. Rebuilt if the event changes its venue or map version before sales open; kept once they opened or a seat is sold. Unset: no inventory is built. |
+| `VenueService__SyncInterval` | `00:01:00` | How often events still without an inventory are retried (e.g. VenueService was down). Must be positive. |
+| `Auth__BaseUrl` | unset | Auth, where Booking logs in (`POST auth/login`) to read VenueService's maps. Required with `VenueService__BaseUrl`. |
+| `Auth__Username` / `Auth__Password` | unset | Booking's partner account in Auth (a secret). VenueService reads maps only with a partner role today; the account is created with an invitation from Auth's staff. Required with `VenueService__BaseUrl`. |
 | `Payment__BaseUrl` | unset | Payment through the gateway on the platform network (`http://platform.traefik/ninjava-payments/`). Development points it to the WireMock mock (`http://localhost:3001/`). Unset: the Payment client is not registered. |
 | `Payment__InitTimeout` | `00:00:05` | How long Booking waits for Payment's `/init`. |
 | `Payment__CaptureTimeout` | `00:00:10` | How long Booking waits for each `/capture`. Must be positive. |

@@ -1,0 +1,14 @@
+{
+  "name": "POST /auth/login",
+  "request": {
+    "method": "POST",
+    "urlPath": "/auth/login"
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "auth-api/post-auth-login-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}
