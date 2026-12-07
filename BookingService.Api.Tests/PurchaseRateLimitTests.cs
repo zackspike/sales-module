@@ -85,7 +85,7 @@ public sealed class PurchaseRateLimitTests
         {
             Content = JsonContent.Create(new
             {
-                eventId = Guid.NewGuid(),
+                eventId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
                 name = "Ada Lovelace",
                 email = "ada@example.com"
             })

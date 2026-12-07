@@ -24,6 +24,8 @@ public static class PurchaseEndpoints
             .RequireRateLimiting(PurchaseRateLimit.PolicyName)
             .Produces<StartedPurchaseResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
             .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests)
             .Produces<ErrorResponse>(StatusCodes.Status500InternalServerError);
 
@@ -65,6 +67,8 @@ public static class PurchaseEndpoints
     /// <param name="cancellationToken">Token cancelled when the HTTP request is aborted.</param>
     /// <response code="201">Session created; the purchase cookie is set.</response>
     /// <response code="400">VALIDATION_FAILED: eventId empty; name empty or too long; email empty, invalid or too long.</response>
+    /// <response code="404">EVENT_NOT_FOUND: the event was not found.</response>
+    /// <response code="409">SALES_NOT_OPEN or SALES_CLOSED: the event is not on sale now.</response>
     /// <response code="429">TOO_MANY_REQUESTS: this client IP started too many purchases; retry after Retry-After seconds.</response>
     /// <response code="500">Unhandled server error captured by global exception middleware.</response>
     private static async Task<IResult> StartPurchase(
@@ -88,6 +92,9 @@ public static class PurchaseEndpoints
                 StartedPurchaseResponse.From(result.Purchase!),
                 statusCode: StatusCodes.Status201Created),
             StartPurchaseStatus.Invalid => ApiErrors.Validation(result.Errors),
+            StartPurchaseStatus.EventNotFound => ApiErrors.EventNotFound(request.EventId),
+            StartPurchaseStatus.SalesNotOpen => ApiErrors.SalesNotOpen(),
+            StartPurchaseStatus.SalesClosed => ApiErrors.SalesClosed(),
             _ => throw new UnreachableException($"Unhandled start purchase status '{result.Status}'.")
         };
     }

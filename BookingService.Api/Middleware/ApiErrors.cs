@@ -42,6 +42,12 @@ internal static class ApiErrors
     public static IResult SeatLimitReached() =>
         Create(StatusCodes.Status409Conflict, ErrorCodes.SeatLimitReached, "The purchase already holds the maximum number of seats.");
 
+    public static IResult SalesNotOpen() =>
+        Create(StatusCodes.Status409Conflict, ErrorCodes.SalesNotOpen, "The event's sales have not opened yet.");
+
+    public static IResult SalesClosed() =>
+        Create(StatusCodes.Status409Conflict, ErrorCodes.SalesClosed, "The event's sales have closed.");
+
     public static IResult SessionConflict() =>
         Create(StatusCodes.Status409Conflict, ErrorCodes.SessionConflict, "Another request is changing the same purchase at the same time; retry.");
 

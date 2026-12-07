@@ -127,7 +127,7 @@ public static class TicketEndpoints
     /// <response code="400">VALIDATION_FAILED: the event is not the one of the purchase.</response>
     /// <response code="401">SESSION_EXPIRED: no cookie or the session expired.</response>
     /// <response code="404">EVENT_NOT_FOUND or SEAT_NOT_FOUND.</response>
-    /// <response code="409">SEAT_ALREADY_SOLD, SEAT_HELD_BY_ANOTHER_PURCHASE, SEAT_LIMIT_REACHED or SESSION_CONFLICT.</response>
+    /// <response code="409">SALES_NOT_OPEN, SALES_CLOSED, SEAT_ALREADY_SOLD, SEAT_HELD_BY_ANOTHER_PURCHASE, SEAT_LIMIT_REACHED or SESSION_CONFLICT.</response>
     /// <response code="500">Unhandled server error captured by global exception middleware.</response>
     private static async Task<IResult> ReserveSeat(
         Guid eventId,
@@ -146,6 +146,8 @@ public static class TicketEndpoints
             HoldSeatStatus.Invalid => ApiErrors.Validation(result.Errors),
             HoldSeatStatus.SessionExpired => ApiErrors.SessionExpired(),
             HoldSeatStatus.EventNotFound => ApiErrors.EventNotFound(eventId),
+            HoldSeatStatus.SalesNotOpen => ApiErrors.SalesNotOpen(),
+            HoldSeatStatus.SalesClosed => ApiErrors.SalesClosed(),
             HoldSeatStatus.EventSeatNotFound => ApiErrors.SeatNotFound(eventId, ticketId),
             HoldSeatStatus.AlreadySold => ApiErrors.SeatAlreadySold(),
             HoldSeatStatus.HeldByAnotherPurchase => ApiErrors.SeatHeldByAnotherPurchase(),

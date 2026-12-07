@@ -1,5 +1,6 @@
 using BookingService.Application.Purchases;
 using BookingService.Application.Purchases.Commands;
+using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Application.Tests.Purchases.Fakes;
 
 namespace BookingService.Application.Tests.Purchases.Commands;
@@ -120,6 +121,36 @@ public class StartPurchaseHandlerTests
         string name = "Juan Perez",
         string email = "juan.perez@example.com") => new(EventId, name, email);
 
-    private static StartPurchaseHandler Handler(FakePurchaseSessionStore sessions) =>
-        new(sessions, new PurchaseSessionOptions { SessionDuration = SessionDuration });
+    [Fact]
+    public async Task Unknown_event_is_not_found_and_opens_no_session()
+    {
+        var sessions = new FakePurchaseSessionStore();
+
+        var result = await Handler(sessions, new FakeEventCatalog()).HandleAsync(Command(), CancellationToken.None);
+
+        Assert.Equal(StartPurchaseStatus.EventNotFound, result.Status);
+        Assert.Empty(sessions.Sessions);
+    }
+
+    [Theory]
+    [InlineData(1, 2, StartPurchaseStatus.SalesNotOpen)]
+    [InlineData(-2, -1, StartPurchaseStatus.SalesClosed)]
+    public async Task An_event_not_on_sale_opens_no_session(int startsInHours, int endsInHours, StartPurchaseStatus expected)
+    {
+        var sessions = new FakePurchaseSessionStore();
+        var catalog = new FakeEventCatalog(EventId);
+        catalog.Events[EventId] = catalog.Events[EventId] with
+        {
+            SalesStartAtUtc = DateTime.UtcNow.AddHours(startsInHours),
+            SalesEndAtUtc = DateTime.UtcNow.AddHours(endsInHours)
+        };
+
+        var result = await Handler(sessions, catalog).HandleAsync(Command(), CancellationToken.None);
+
+        Assert.Equal(expected, result.Status);
+        Assert.Empty(sessions.Sessions);
+    }
+
+    private static StartPurchaseHandler Handler(FakePurchaseSessionStore sessions, FakeEventCatalog? catalog = null) =>
+        new(sessions, catalog ?? new FakeEventCatalog(EventId), new PurchaseSessionOptions { SessionDuration = SessionDuration });
 }

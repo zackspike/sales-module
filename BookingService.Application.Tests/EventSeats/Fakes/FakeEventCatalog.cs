@@ -8,14 +8,15 @@ public sealed class FakeEventCatalog(params Guid[] eventIds) : IEventCatalog
 {
     public static readonly EventZone Zone = new("floor", "Floor", 65_000);
 
-    private readonly HashSet<Guid> _eventIds = eventIds.ToHashSet();
+    /// <summary>The known events; a test may replace one, e.g. to move its sales window.</summary>
+    public Dictionary<Guid, Event> Events { get; } = eventIds.Distinct().ToDictionary(id => id, EventOf);
 
     public List<Guid> RequestedIds { get; } = [];
 
     public Task<Event?> GetAsync(Guid eventId, CancellationToken cancellationToken)
     {
         RequestedIds.Add(eventId);
-        return Task.FromResult(_eventIds.Contains(eventId) ? EventOf(eventId) : null);
+        return Task.FromResult(Events.GetValueOrDefault(eventId));
     }
 
     public static Event EventOf(Guid eventId) => new(

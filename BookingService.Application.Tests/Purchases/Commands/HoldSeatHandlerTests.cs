@@ -214,6 +214,29 @@ public class HoldSeatHandlerTests
         Assert.Empty(session.HeldEventSeatIds);
     }
 
+    [Theory]
+    [InlineData(1, 2, HoldSeatStatus.SalesNotOpen)]
+    [InlineData(-2, -1, HoldSeatStatus.SalesClosed)]
+    public async Task A_seat_of_an_event_not_on_sale_is_not_held(int startsInHours, int endsInHours, HoldSeatStatus expected)
+    {
+        var session = Session();
+        var seat = Seat();
+        var locks = new FakeEventSeatLockStore();
+        var catalog = new FakeEventCatalog(EventId);
+        catalog.Events[EventId] = catalog.Events[EventId] with
+        {
+            SalesStartAtUtc = DateTime.UtcNow.AddHours(startsInHours),
+            SalesEndAtUtc = DateTime.UtcNow.AddHours(endsInHours)
+        };
+
+        var result = await Handler(new FakePurchaseSessionStore(session), new FakeEventSeatRepository(seat), locks, catalog: catalog)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(expected, result.Status);
+        Assert.Empty(session.HeldEventSeatIds);
+        Assert.Equal(0, locks.AcquireCalls);
+    }
+
     [Fact]
     public async Task Sold_seat_is_rejected()
     {

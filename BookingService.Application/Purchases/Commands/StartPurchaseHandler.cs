@@ -1,6 +1,7 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.Commands;
 using BookingService.Application.Purchases.ReadModels;
+using BookingService.Domain.Events;
 using BookingService.Domain.Purchases;
 using BookingService.Domain.Tickets;
 
@@ -15,11 +16,13 @@ namespace BookingService.Application.Purchases.Commands;
 public sealed class StartPurchaseHandler
 {
     private readonly IPurchaseSessionStore _sessions;
+    private readonly IEventCatalog _eventCatalog;
     private readonly PurchaseSessionOptions _options;
 
-    public StartPurchaseHandler(IPurchaseSessionStore sessions, PurchaseSessionOptions options)
+    public StartPurchaseHandler(IPurchaseSessionStore sessions, IEventCatalog eventCatalog, PurchaseSessionOptions options)
     {
         _sessions = sessions;
+        _eventCatalog = eventCatalog;
         _options = options;
     }
 
@@ -41,11 +44,25 @@ public sealed class StartPurchaseHandler
             return StartPurchaseResult.Invalid(errors);
         }
 
+        if (await _eventCatalog.GetAsync(command.EventId, cancellationToken) is not { } @event)
+        {
+            return StartPurchaseResult.Failed(StartPurchaseStatus.EventNotFound);
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        switch (@event.SalesStatusAt(nowUtc))
+        {
+            case EventSalesStatus.NotOpen:
+                return StartPurchaseResult.Failed(StartPurchaseStatus.SalesNotOpen);
+            case EventSalesStatus.Closed:
+                return StartPurchaseResult.Failed(StartPurchaseStatus.SalesClosed);
+        }
+
         var purchase = PurchaseSession.Start(
             command.EventId,
             command.Name.Trim(),
             command.Email.Trim(),
-            DateTime.UtcNow,
+            nowUtc,
             _options.SessionDuration);
 
         await _sessions.SaveAsync(purchase, cancellationToken);

@@ -67,6 +67,8 @@ booking-service/
 
    **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
    * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
+     Only while the event is on sale (`SalesStartAtUtc <= now < SalesEndAtUtc`); otherwise `409 SALES_NOT_OPEN`
+     or `SALES_CLOSED`, which reserving a seat also answers. An unknown event is `404 EVENT_NOT_FOUND`.
    * `POST /events/{eventId}/tickets/{ticketId}/reserve` holds a seat for the purchase (Redis key
      `booking:seat-lock:{ticketId}`, atomic Lua scripts) until the session expires; another purchase gets 409.
      `.../release` gives it back.

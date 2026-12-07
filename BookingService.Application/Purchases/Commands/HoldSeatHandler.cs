@@ -1,5 +1,6 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases.ReadModels;
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Purchases;
 
@@ -59,9 +60,17 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionExpired);
         }
 
-        if (await _eventCatalog.GetAsync(command.EventId, cancellationToken) is null)
+        if (await _eventCatalog.GetAsync(command.EventId, cancellationToken) is not { } @event)
         {
             return HoldSeatResult.Failed(HoldSeatStatus.EventNotFound);
+        }
+
+        switch (@event.SalesStatusAt(nowUtc))
+        {
+            case EventSalesStatus.NotOpen:
+                return HoldSeatResult.Failed(HoldSeatStatus.SalesNotOpen);
+            case EventSalesStatus.Closed:
+                return HoldSeatResult.Failed(HoldSeatStatus.SalesClosed);
         }
 
         var eventSeat = await _eventSeatRepository.GetByIdAsync(command.EventId, command.EventSeatId, cancellationToken);

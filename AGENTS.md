@@ -280,7 +280,9 @@ for the business model and use cases.
   holds only what Booking uses (name, artist, venue and seat map version, dates, sales
   window, priced zones) and EventService's `version`, which decides whether a message is
   newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
-  never by a message; the window is stored but no use case enforces it yet.
+  never by a message. Starting a purchase and holding a seat need `sales_window.starts_at <= now <
+  sales_window.ends_at` (409 `SALES_NOT_OPEN` / `SALES_CLOSED`); listing stays readable, and a session
+  started in time may still pay after the window closes (it lasts minutes).
 - **Event seats are a snapshot of the pinned seat map:** the seats of an event are those of
   `GET /venues/{venue_id}/map?version={venue_map_version}` whose `zone` is one of the event's priced
   zones (`venue_zone_id`), copied when the event arrives. A map version never changes, so it is read
