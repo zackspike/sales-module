@@ -156,8 +156,15 @@ public sealed class HoldSeatHandler
         return HoldSeatResult.Failed(status);
     }
 
-    private async Task<string> SeatNumberOfAsync(EventSeat eventSeat, CancellationToken cancellationToken) =>
-        (await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken))?.SeatNumber
+    private async Task<string> SeatNumberOfAsync(EventSeat eventSeat, CancellationToken cancellationToken)
+    {
+        if (eventSeat.Label is { } label)
+        {
+            return label;
+        }
+
+        return (await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken))?.Label
             ?? throw new InvalidOperationException(
                 $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
+    }
 }

@@ -31,16 +31,24 @@ namespace BookingService.Infrastructure.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Label")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Row")
+                        .HasColumnType("text");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
-                    b.Property<Guid>("VenueSeatId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("VenueSeatId")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                    b.Property<Guid>("ZoneId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("ZoneId")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()

@@ -126,7 +126,7 @@ public sealed class ConfirmPurchaseHandler
         // Read-only data resolved once inside the transaction, before the capture, and reused for the tickets:
         // a second catalog lookup after the commit could fail a purchase that is already paid. The outcome's
         // status never depends on it.
-        IReadOnlyDictionary<Guid, string> seatNumbers = new Dictionary<Guid, string>();
+        IReadOnlyDictionary<string, string> seatNumbers = new Dictionary<string, string>(StringComparer.Ordinal);
 
         var outcome = await _sales.SellOnceAsync(
             command.IdempotencyKey,
@@ -174,7 +174,7 @@ public sealed class ConfirmPurchaseHandler
     private async Task<ConfirmPurchaseResult> PurchasedAsync(
         PurchaseSession purchase,
         IReadOnlyList<EventSeatSale> sales,
-        IReadOnlyDictionary<Guid, string> seatNumbers)
+        IReadOnlyDictionary<string, string> seatNumbers)
     {
         await AfterPurchaseCommittedAsync(purchase, sales);
         return ConfirmPurchaseResult.Purchased(new ConfirmedPurchase(purchase.Id, TicketsOf(sales, seatNumbers)));
@@ -218,28 +218,32 @@ public sealed class ConfirmPurchaseHandler
 
     private static IReadOnlyList<IssuedTicket> TicketsOf(
         IReadOnlyList<EventSeatSale> sales,
-        IReadOnlyDictionary<Guid, string> seatNumbers) =>
+        IReadOnlyDictionary<string, string> seatNumbers) =>
         sales.Select(sale => IssuedTicket.From(sale, seatNumbers[sale.Seat.VenueSeatId])).ToList();
 
     /// <summary>
     /// Seat numbers of the sold seats, keyed by venue seat id, in one catalog call.
     /// </summary>
     /// <exception cref="InvalidOperationException">A seat's venue seat is not in the catalog.</exception>
-    private async Task<IReadOnlyDictionary<Guid, string>> SeatNumbersOfAsync(
+    private async Task<IReadOnlyDictionary<string, string>> SeatNumbersOfAsync(
         IReadOnlyList<EventSeatSale> sales,
         CancellationToken cancellationToken)
     {
-        var venueSeatIds = sales.Select(sale => sale.Seat.VenueSeatId).Distinct().ToList();
+        var salesWithoutStoredLabel = sales.Where(sale => sale.Seat.Label is null).ToList();
+        var venueSeatIds = salesWithoutStoredLabel.Select(sale => sale.Seat.VenueSeatId).Distinct().ToList();
         var seatNumbers = (await _venueSeatCatalog.GetByIdsAsync(venueSeatIds, cancellationToken))
-            .ToDictionary(venueSeat => venueSeat.Id, venueSeat => venueSeat.SeatNumber);
+            .ToDictionary(venueSeat => venueSeat.Id, venueSeat => venueSeat.Label, StringComparer.Ordinal);
 
-        if (sales.FirstOrDefault(sale => !seatNumbers.ContainsKey(sale.Seat.VenueSeatId)) is { } broken)
+        if (salesWithoutStoredLabel.FirstOrDefault(sale => !seatNumbers.ContainsKey(sale.Seat.VenueSeatId)) is { } broken)
         {
             throw new InvalidOperationException(
                 $"Event seat {broken.Seat.Id} references venue seat {broken.Seat.VenueSeatId}, which is not in the catalog.");
         }
 
-        return seatNumbers;
+        return sales.ToDictionary(
+            sale => sale.Seat.VenueSeatId,
+            sale => sale.Seat.Label ?? seatNumbers[sale.Seat.VenueSeatId],
+            StringComparer.Ordinal);
     }
 
     /// <summary>

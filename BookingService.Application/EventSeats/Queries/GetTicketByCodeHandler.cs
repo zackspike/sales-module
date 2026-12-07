@@ -34,10 +34,15 @@ public sealed class GetTicketByCodeHandler
             return null;
         }
 
-        var venueSeat = await _venueSeatCatalog.GetByIdAsync(sale.Seat.VenueSeatId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Event seat {sale.Seat.Id} references venue seat {sale.Seat.VenueSeatId}, which is not in the catalog.");
+        var seatNumber = sale.Seat.Label;
+        if (seatNumber is null)
+        {
+            var venueSeat = await _venueSeatCatalog.GetByIdAsync(sale.Seat.VenueSeatId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Event seat {sale.Seat.Id} references venue seat {sale.Seat.VenueSeatId}, which is not in the catalog.");
+            seatNumber = venueSeat.Label;
+        }
 
-        return IssuedTicket.From(sale, venueSeat.SeatNumber);
+        return IssuedTicket.From(sale, seatNumber);
     }
 }

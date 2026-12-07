@@ -8,8 +8,8 @@ namespace BookingService.Application.Tests.EventSeats.Queries;
 public class GetTicketByCodeHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
-    private static readonly Guid VenueSeatId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private const string ZoneId = "zone_main";
+    private const string VenueSeatId = "seat_A-1";
 
     [Fact]
     public async Task Returns_the_ticket_with_its_seat_number()
@@ -47,5 +47,5 @@ public class GetTicketByCodeHandlerTests
     }
 
     private static GetTicketByCodeHandler Handler(FakeEventSeatRepository repository) =>
-        new(repository, new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1")));
+        new(repository, new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1", "A")));
 }

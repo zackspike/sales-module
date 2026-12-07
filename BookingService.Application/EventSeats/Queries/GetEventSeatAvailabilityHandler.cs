@@ -46,9 +46,14 @@ public sealed class GetEventSeatAvailabilityHandler
             return null;
         }
 
-        var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
+        var seatNumber = eventSeat.Label;
+        if (seatNumber is null)
+        {
+            var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
+            seatNumber = venueSeat.Label;
+        }
 
         var status = eventSeat.Status switch
         {
@@ -58,6 +63,6 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        return new EventSeatAvailability(eventSeat.Id, venueSeat.SeatNumber, status);
+        return new EventSeatAvailability(eventSeat.Id, seatNumber, status);
     }
 }

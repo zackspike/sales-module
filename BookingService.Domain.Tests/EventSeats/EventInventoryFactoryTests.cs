@@ -10,13 +10,13 @@ public class EventInventoryFactoryTests
     [Fact]
     public void Generates_one_available_event_seat_per_venue_seat()
     {
-        var zoneA = Guid.NewGuid();
-        var zoneB = Guid.NewGuid();
+        const string zoneA = "zone-a";
+        const string zoneB = "zone_b";
         VenueSeat[] venueSeats =
         [
-            new(Guid.NewGuid(), zoneA, "A-1"),
-            new(Guid.NewGuid(), zoneA, "A-2"),
-            new(Guid.NewGuid(), zoneB, "B-1")
+            new("seat-1", zoneA, "A-1", "A"),
+            new("seat_2", zoneA, "A-2", "A"),
+            new("seat3", zoneB, "B-1", "B")
         ];
 
         var eventSeats = EventInventoryFactory.GenerateEventSeats(EventId, venueSeats);
@@ -28,6 +28,8 @@ public class EventInventoryFactoryTests
             Assert.Equal(EventId, eventSeat.EventId);
             Assert.Equal(venueSeat.Id, eventSeat.VenueSeatId);
             Assert.Equal(venueSeat.ZoneId, eventSeat.ZoneId);
+            Assert.Equal(venueSeat.Label, eventSeat.Label);
+            Assert.Equal(venueSeat.Row, eventSeat.Row);
             Assert.Equal(EventSeatStatus.Available, eventSeat.Status);
         });
     }

@@ -27,6 +27,12 @@ public class EventSeatConfiguration : IEntityTypeConfiguration<EventSeat>
         builder.Property(e => e.ZoneId)
             .IsRequired();
 
+        builder.Property(e => e.Label)
+            .HasColumnType("text");
+
+        builder.Property(e => e.Row)
+            .HasColumnType("text");
+
         builder.Property(e => e.Status)
             .IsRequired()
             .HasConversion<string>()

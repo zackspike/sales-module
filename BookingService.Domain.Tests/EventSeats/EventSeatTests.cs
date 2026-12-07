@@ -6,8 +6,8 @@ namespace BookingService.Domain.Tests.EventSeats;
 public class EventSeatTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid VenueSeatId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private const string VenueSeatId = "seat_A-1";
+    private const string ZoneId = "zone_main";
     private static readonly DateTime SoldAt = new(2026, 9, 26, 18, 30, 0, DateTimeKind.Utc);
 
     private static PurchaseSession PurchaseHolding(EventSeat seat, string name = "Juan Perez", string email = "juan.perez@example.com")
@@ -26,6 +26,8 @@ public class EventSeatTests
         Assert.Equal(EventId, seat.EventId);
         Assert.Equal(VenueSeatId, seat.VenueSeatId);
         Assert.Equal(ZoneId, seat.ZoneId);
+        Assert.Null(seat.Label);
+        Assert.Null(seat.Row);
         Assert.Equal(EventSeatStatus.Available, seat.Status);
     }
 
@@ -90,5 +92,16 @@ public class EventSeatTests
 
         Assert.Equal(purchase.Id, exception.PurchaseId);
         Assert.Equal(EventSeatStatus.Available, seat.Status);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("seat with spaces")]
+    [InlineData("seat/1")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-x")]
+    public void Venue_identifier_must_match_venue_service_pattern(string invalidIdentifier)
+    {
+        Assert.Throws<ArgumentException>(() => EventSeat.CreateAvailable(EventId, invalidIdentifier, ZoneId));
+        Assert.Throws<ArgumentException>(() => EventSeat.CreateAvailable(EventId, VenueSeatId, invalidIdentifier));
     }
 }
