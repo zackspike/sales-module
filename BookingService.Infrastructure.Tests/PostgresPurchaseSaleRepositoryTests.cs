@@ -520,10 +520,10 @@ public sealed class PostgresPurchaseSaleRepositoryTests : IDisposable
             DateTime.UtcNow,
             DateTime.UtcNow.AddDays(-1),
             DateTime.UtcNow.AddDays(1),
-            []);
+            [new EventZone(InMemoryVenueSeatCatalog.DefaultZoneId, "General", 50_000)]);
 
         var venueSeats = InMemoryVenueSeatCatalog.DefaultVenueSeats.Take(totalSeats).ToList();
-        var eventSeats = EventInventoryFactory.GenerateEventSeats(@event.Id, venueSeats);
+        var eventSeats = EventInventoryFactory.GenerateEventSeats(@event, venueSeats);
 
         using var db = new BookingDbContext(_options);
         db.Events.Add(@event);

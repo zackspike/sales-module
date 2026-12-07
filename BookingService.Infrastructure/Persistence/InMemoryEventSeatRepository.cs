@@ -20,7 +20,7 @@ public sealed class InMemoryEventSeatRepository : IEventSeatRepository
     private void SeedDefaultInventory()
     {
         var defaultEvent = InMemoryEventCatalog.DefaultEvent;
-        var initialSeats = EventInventoryFactory.GenerateEventSeats(defaultEvent.Id, InMemoryVenueSeatCatalog.DefaultVenueSeats);
+        var initialSeats = EventInventoryFactory.GenerateEventSeats(defaultEvent, InMemoryVenueSeatCatalog.DefaultVenueSeats);
 
         lock (_lock)
         {
