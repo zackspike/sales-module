@@ -10,6 +10,12 @@ public class EventConfiguration : IEntityTypeConfiguration<Event>
 {
     public const int MaxTextLength = 200;
 
+    /// <summary>Shadow column: the venue whose seat map the event's inventory was built from; null until built.</summary>
+    public const string InventoryVenueId = "InventoryVenueId";
+
+    /// <summary>Shadow column: the seat map version the event's inventory was built from; null until built.</summary>
+    public const string InventoryVenueMapVersion = "InventoryVenueMapVersion";
+
     private static readonly JsonSerializerOptions ZonesJson = new(JsonSerializerDefaults.Web);
 
     public void Configure(EntityTypeBuilder<Event> builder)
@@ -55,6 +61,10 @@ public class EventConfiguration : IEntityTypeConfiguration<Event>
                     (left, right) => left!.SequenceEqual(right!),
                     zones => zones.Aggregate(0, (hash, zone) => HashCode.Combine(hash, zone)),
                     zones => zones.ToList()));
+
+        // Not part of the replica (EventService does not send them): they record what Booking built the seats from.
+        builder.Property<Guid?>(InventoryVenueId);
+        builder.Property<int?>(InventoryVenueMapVersion);
     }
 
     /// <summary>The <c>Zones</c> column's JSON, also for SQL that writes the column directly.</summary>

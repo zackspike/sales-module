@@ -81,6 +81,12 @@ public sealed class MigrationRoundTripTests
             Assert.Equal(["A-7", "33333333-3333-3333-3333-33333333"], seats.Select(seat => seat.Label));
             Assert.All(seats, seat => Assert.Equal("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", seat.ZoneId));
             Assert.All(seats, seat => Assert.Null(seat.Row));
+
+            // RecordEventInventorySource keeps those seats: the event counts as built from the map it pins.
+            Assert.True(await ScalarAsync<bool>(db, """
+                SELECT "InventoryVenueId" = "VenueId" AND "InventoryVenueMapVersion" = "VenueMapVersion"
+                FROM events WHERE "Id" = '11111111-1111-1111-1111-111111111111'
+                """));
         }
         finally
         {

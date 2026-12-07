@@ -4,6 +4,7 @@ using System.Text;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Persistence;
 using BookingService.Infrastructure.Persistence.Configurations;
+using BookingService.Infrastructure.VenueService;
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -51,6 +52,7 @@ public sealed class EventLifecycleConsumer : BackgroundService
     private readonly EventLifecycleOptions _options;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<EventLifecycleConsumer> _logger;
+    private readonly EventInventorySync? _inventorySync;
 
     // Failed attempts in a row, for the backoff; reset once a consumer subscribes.
     private int _failures;
@@ -59,12 +61,14 @@ public sealed class EventLifecycleConsumer : BackgroundService
         string bootstrapServers,
         EventLifecycleOptions options,
         IServiceScopeFactory scopeFactory,
-        ILogger<EventLifecycleConsumer> logger)
+        ILogger<EventLifecycleConsumer> logger,
+        EventInventorySync? inventorySync = null)
     {
         _bootstrapServers = bootstrapServers;
         _options = options;
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _inventorySync = inventorySync;
     }
 
     // Consume blocks its thread, so the loop runs off the host's startup path.
@@ -244,7 +248,11 @@ public sealed class EventLifecycleConsumer : BackgroundService
                 "Dropped version {Version} of event {EventId}: that version or a later one is already stored.",
                 @event.Version,
                 @event.Id);
+            return;
         }
+
+        // A new event, or a new venue or map version, needs its inventory built.
+        _inventorySync?.Signal();
     }
 
     /// <summary>
@@ -326,6 +334,11 @@ public sealed class EventLifecycleConsumer : BackgroundService
             {
                 stored++;
             }
+        }
+
+        if (stored > 0)
+        {
+            _inventorySync?.Signal();
         }
 
         _logger.LogInformation(

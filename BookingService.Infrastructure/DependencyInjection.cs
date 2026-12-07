@@ -1,10 +1,12 @@
 using BookingService.Application.Abstractions;
+using BookingService.Application.EventSeats.Commands;
 using BookingService.Application.Purchases;
 using BookingService.Infrastructure.Caching;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Payments;
 using BookingService.Infrastructure.Persistence;
+using BookingService.Infrastructure.VenueService;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,9 @@ public static class DependencyInjection
 
     // Each request of the initial load of events; a failed load is retried as a whole.
     private static readonly TimeSpan EventServiceTimeout = TimeSpan.FromSeconds(10);
+
+    // Each request to VenueService or Auth while building inventories; a failed sync is retried as a whole.
+    private static readonly TimeSpan VenueServiceTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Registers infrastructure services. If a PostgreSQL connection string ("DefaultConnection")
@@ -56,6 +61,7 @@ public static class DependencyInjection
 
             AddOutboxRelay(services, configuration!);
             AddEventLifecycleConsumer(services, configuration!);
+            AddEventInventorySync(services, configuration!);
         }
         else
         {
@@ -253,6 +259,75 @@ public static class DependencyInjection
             kafkaBootstrapServers,
             options,
             sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<ILogger<EventLifecycleConsumer>>()));
+            sp.GetRequiredService<ILogger<EventLifecycleConsumer>>(),
+            sp.GetService<EventInventorySync>()));
+    }
+
+    /// <summary>
+    /// Registers the building of event inventories from VenueService's seat maps when <c>VenueService:BaseUrl</c> is
+    /// set; without it no inventory is built and event seats are only what is already stored. VenueService's map
+    /// needs a partner token, so <c>Auth:BaseUrl</c>, <c>Auth:Username</c> and <c>Auth:Password</c> are then required.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A base URL is not an absolute http(s) URL, or the Auth username or password is missing.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><c>VenueService:SyncInterval</c> is not positive.</exception>
+    private static void AddEventInventorySync(IServiceCollection services, IConfiguration configuration)
+    {
+        var venueService = configuration.GetSection("VenueService").Get<VenueServiceOptions>();
+        if (string.IsNullOrWhiteSpace(venueService?.BaseUrl))
+        {
+            return;
+        }
+
+        var venueServiceUrl = BaseAddressOf(venueService.BaseUrl, "VenueService:BaseUrl");
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(venueService.SyncInterval, TimeSpan.Zero, "VenueService:SyncInterval");
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            venueService.SyncInterval, TimeSpan.FromMilliseconds(int.MaxValue), "VenueService:SyncInterval");
+
+        var auth = configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
+        var authUrl = BaseAddressOf(auth.BaseUrl, "Auth:BaseUrl");
+        if (string.IsNullOrWhiteSpace(auth.Username) || string.IsNullOrEmpty(auth.Password))
+        {
+            throw new ArgumentException(
+                "Auth:Username and Auth:Password (Booking's partner account) are required when VenueService:BaseUrl is set.",
+                "Auth");
+        }
+
+        services.AddSingleton(venueService);
+        services.AddSingleton(auth);
+        services.AddSingleton<AuthTokenProvider>();
+        services.AddTransient<AuthTokenHandler>();
+        services.AddHttpClient(AuthTokenProvider.HttpClientName, client =>
+        {
+            client.BaseAddress = authUrl;
+            client.Timeout = VenueServiceTimeout;
+        });
+        services.AddHttpClient<IVenueSeatMap, VenueServiceClient>(client =>
+        {
+            client.BaseAddress = venueServiceUrl;
+            client.Timeout = VenueServiceTimeout;
+        }).AddHttpMessageHandler<AuthTokenHandler>();
+
+        services.AddScoped<IEventInventoryStore, PostgresEventInventoryStore>();
+        services.AddScoped<SyncEventInventoriesHandler>();
+        services.AddSingleton<EventInventorySync>();
+        services.AddHostedService(sp => sp.GetRequiredService<EventInventorySync>());
+    }
+
+    /// <summary>
+    /// <paramref name="url"/> as an HttpClient base address: absolute http(s), with a trailing slash so that relative
+    /// paths keep a path prefix such as a gateway's.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="url"/> is not an absolute http or https URL.</exception>
+    private static Uri BaseAddressOf(string? url, string key)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException($"{key} must be an absolute http or https URL, not '{url}'.", key);
+        }
+
+        return uri.AbsoluteUri.EndsWith('/') ? uri : new Uri(uri.AbsoluteUri + "/");
     }
 }

@@ -2,6 +2,7 @@ using BookingService.Application.Abstractions;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Persistence;
+using BookingService.Infrastructure.VenueService;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -204,6 +205,52 @@ public class InfrastructureRegistrationTests
 
         Assert.Contains(key, exception.Message);
     }
+
+    [Fact]
+    public void VenueService_registers_the_inventory_sync_with_Auth()
+    {
+        var services = Register(VenueSettings());
+
+        Assert.Contains(services, d => d.ServiceType == typeof(IEventInventoryStore));
+        Assert.Contains(services, d => d.ServiceType == typeof(EventInventorySync));
+        using var provider = services.BuildServiceProvider();
+        Assert.IsType<VenueServiceClient>(provider.GetRequiredService<IVenueSeatMap>());
+    }
+
+    [Fact]
+    public void Without_VenueService_no_inventory_is_built()
+    {
+        var settings = VenueSettings();
+        settings.Remove("VenueService:BaseUrl");
+
+        var services = Register(settings);
+
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IVenueSeatMap));
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(EventInventorySync));
+    }
+
+    [Theory]
+    [InlineData("VenueService:BaseUrl", "venues.test")]
+    [InlineData("Auth:BaseUrl", null)]
+    [InlineData("Auth:Username", null)]
+    [InlineData("Auth:Password", "")]
+    [InlineData("VenueService:SyncInterval", "00:00:00")]
+    public void VenueService_without_valid_Auth_or_options_fails_at_startup(string key, string? value)
+    {
+        var settings = VenueSettings();
+        settings[key] = value;
+
+        Assert.ThrowsAny<ArgumentException>(() => Register(settings));
+    }
+
+    private static Dictionary<string, string?> VenueSettings() => new()
+    {
+        ["ConnectionStrings:DefaultConnection"] = Postgres,
+        ["VenueService:BaseUrl"] = "http://venues.test/api",
+        ["Auth:BaseUrl"] = "http://auth.test",
+        ["Auth:Username"] = "booking",
+        ["Auth:Password"] = "s3cret"
+    };
 
     private static ServiceCollection Register(Dictionary<string, string?> settings)
     {
