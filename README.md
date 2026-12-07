@@ -54,7 +54,7 @@ booking-service/
    ```
    In Development the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
    database starts empty; only the in-memory fallback preloads a dummy event (`11111111-1111-1111-1111-111111111111`,
-   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`).
+   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`), whose sales window stays open until 2099.
    To apply migrations manually instead: `dotnet tool restore && dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api`.
    Without `ConnectionStrings:DefaultConnection` it falls back to the in-memory store (data is lost on restart).
    Without `ConnectionStrings:Redis` seat reservations are kept in memory (not shared between instances) and nothing is cached.
