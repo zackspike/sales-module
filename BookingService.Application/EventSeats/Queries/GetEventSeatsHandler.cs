@@ -1,7 +1,6 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.ReadModels;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.EventSeats.Queries;
 
@@ -16,20 +15,17 @@ public sealed class GetEventSeatsHandler
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly IEventSeatsCache _eventSeatsCache;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
 
     public GetEventSeatsHandler(
         IEventSeatRepository eventSeatRepository,
         IEventCatalog eventCatalog,
         IEventSeatsCache eventSeatsCache,
-        IEventSeatLockStore eventSeatLockStore,
-        IVenueSeatCatalog venueSeatCatalog)
+        IEventSeatLockStore eventSeatLockStore)
     {
         _eventSeatRepository = eventSeatRepository;
         _eventCatalog = eventCatalog;
         _eventSeatsCache = eventSeatsCache;
         _eventSeatLocks = eventSeatLockStore;
-        _venueSeatCatalog = venueSeatCatalog;
     }
 
     /// <summary>
@@ -50,12 +46,8 @@ public sealed class GetEventSeatsHandler
 
             var stored = await _eventSeatRepository.GetByEventAsync(query.EventId, cancellationToken);
 
-            var venueSeatIds = stored.Select(es => es.VenueSeatId).ToList();
-            var venueSeats = (await _venueSeatCatalog.GetByIdsAsync(venueSeatIds, cancellationToken))
-                .ToDictionary(vs => vs.Id);
-
             eventSeats = stored
-                .Select(es => new EventSeatAvailability(es.Id, SeatNumberOf(es, venueSeats), StoredStatusOf(es)))
+                .Select(es => new EventSeatAvailability(es.Id, es.SeatNumber, StoredStatusOf(es)))
                 .OrderBy(es => es.SeatNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             await _eventSeatsCache.SetAsync(query.EventId, eventSeats, cancellationToken);
@@ -76,9 +68,4 @@ public sealed class GetEventSeatsHandler
         _ => EventSeatAvailabilityStatus.Available
     };
 
-    private static string SeatNumberOf(EventSeat seat, IReadOnlyDictionary<Guid, VenueSeat> venueSeats) =>
-        venueSeats.TryGetValue(seat.VenueSeatId, out var venueSeat)
-            ? venueSeat.SeatNumber
-            : throw new InvalidOperationException(
-                $"Event seat {seat.Id} references venue seat {seat.VenueSeatId}, which is not in the catalog.");
 }

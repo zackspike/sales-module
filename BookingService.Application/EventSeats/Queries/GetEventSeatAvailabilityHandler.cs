@@ -14,18 +14,15 @@ public sealed class GetEventSeatAvailabilityHandler
     private readonly IEventSeatRepository _eventSeatRepository;
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
 
     public GetEventSeatAvailabilityHandler(
         IEventSeatRepository eventSeatRepository,
         IEventCatalog eventCatalog,
-        IEventSeatLockStore eventSeatLocks,
-        IVenueSeatCatalog venueSeatCatalog)
+        IEventSeatLockStore eventSeatLocks)
     {
         _eventSeatRepository = eventSeatRepository;
         _eventCatalog = eventCatalog;
         _eventSeatLocks = eventSeatLocks;
-        _venueSeatCatalog = venueSeatCatalog;
     }
 
     /// <summary>
@@ -46,10 +43,6 @@ public sealed class GetEventSeatAvailabilityHandler
             return null;
         }
 
-        var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
-
         var status = eventSeat.Status switch
         {
             EventSeatStatus.Sold => EventSeatAvailabilityStatus.Sold,
@@ -58,6 +51,6 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        return new EventSeatAvailability(eventSeat.Id, venueSeat.SeatNumber, status);
+        return new EventSeatAvailability(eventSeat.Id, eventSeat.SeatNumber, status);
     }
 }

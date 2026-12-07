@@ -1,3 +1,5 @@
+using BookingService.Domain.Events;
+
 namespace BookingService.Application.Abstractions;
 
 /// <summary>
@@ -10,4 +12,8 @@ public interface IEventCatalog
     /// Returns true if the event with the given id exists, false otherwise.
     /// </summary>
     Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken);
+
+    Task<Event?> GetByIdAsync(Guid eventId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken);
 }

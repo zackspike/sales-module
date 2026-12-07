@@ -1,20 +1,19 @@
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.Tests.EventSeats.Queries;
 
 public class GetTicketByCodeHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
-    private static readonly Guid VenueSeatId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+    private const string ZoneId = "zone-a";
+    private const string VenueSeatId = "venue-seat-1";
 
     [Fact]
     public async Task Returns_the_ticket_with_its_seat_number()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "A-1");
         var repository = new FakeEventSeatRepository(seat);
         var code = repository.AddSale(seat).Ticket.TicketCode;
 
@@ -47,5 +46,5 @@ public class GetTicketByCodeHandlerTests
     }
 
     private static GetTicketByCodeHandler Handler(FakeEventSeatRepository repository) =>
-        new(repository, new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1")));
+        new(repository);
 }
