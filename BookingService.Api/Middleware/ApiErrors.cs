@@ -45,6 +45,12 @@ internal static class ApiErrors
     public static IResult SessionConflict() =>
         Create(StatusCodes.Status409Conflict, ErrorCodes.SessionConflict, "Another request is changing the same purchase at the same time; retry.");
 
+    public static IResult SalesNotOpen() =>
+        Create(StatusCodes.Status409Conflict, ErrorCodes.SalesNotOpen, "Sales for this event have not opened yet.");
+
+    public static IResult SalesClosed() =>
+        Create(StatusCodes.Status409Conflict, ErrorCodes.SalesClosed, "Sales for this event have closed.");
+
     public static IResult NoSeatsHeld() =>
         Create(StatusCodes.Status409Conflict, ErrorCodes.NoSeatsHeld, "The purchase has no held seats.");
 
