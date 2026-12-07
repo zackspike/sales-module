@@ -38,8 +38,6 @@ public static class DependencyInjection
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
-        // Until VenueService is integrated, the venue seat catalog is served from the agreed test data.
-        services.AddSingleton<IVenueSeatCatalog, InMemoryVenueSeatCatalog>();
 
         var connectionString = configuration?.GetConnectionString("DefaultConnection");
 

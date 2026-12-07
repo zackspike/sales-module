@@ -17,7 +17,6 @@ public sealed class HoldSeatHandler
     private readonly IPurchaseSessionStore _sessions;
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatRepository _eventSeatRepository;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly PurchaseSessionOptions _options;
 
@@ -25,14 +24,12 @@ public sealed class HoldSeatHandler
         IPurchaseSessionStore sessions,
         IEventCatalog eventCatalog,
         IEventSeatRepository eventSeatRepository,
-        IVenueSeatCatalog venueSeatCatalog,
         IEventSeatLockStore eventSeatLocks,
         PurchaseSessionOptions options)
     {
         _sessions = sessions;
         _eventCatalog = eventCatalog;
         _eventSeatRepository = eventSeatRepository;
-        _venueSeatCatalog = venueSeatCatalog;
         _eventSeatLocks = eventSeatLocks;
         _options = options;
     }
@@ -78,8 +75,6 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.AlreadySold);
         }
 
-        // Resolved before locking, so a seat with broken venue data is never left held.
-        var seatNumber = await SeatNumberOfAsync(eventSeat, cancellationToken);
 
         try
         {
@@ -137,7 +132,7 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionConflict);
         }
 
-        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, purchase.ExpiresAtUtc));
+        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, current.Label, purchase.ExpiresAtUtc));
     }
 
     /// <summary>
@@ -155,9 +150,4 @@ public sealed class HoldSeatHandler
         await _sessions.SaveAsync(purchase, cancellationToken);
         return HoldSeatResult.Failed(status);
     }
-
-    private async Task<string> SeatNumberOfAsync(EventSeat eventSeat, CancellationToken cancellationToken) =>
-        (await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken))?.SeatNumber
-            ?? throw new InvalidOperationException(
-                $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
 }

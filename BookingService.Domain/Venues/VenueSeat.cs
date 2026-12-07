@@ -1,10 +1,11 @@
 namespace BookingService.Domain.Venues;
 
 /// <summary>
-/// Represents a physical seat in a venue, in the booking domain.
-/// The shared seat model agreed with VenueService.
+/// A seat of a venue's seat map, as VenueService draws it in the pinned map version.
+/// Ids are VenueService's strings, stable across map versions.
 /// </summary>
 public sealed record VenueSeat(
-    Guid Id,
-    Guid ZoneId,
-    string SeatNumber);
+    string Id,
+    string ZoneId,
+    string Label,
+    string? Row);

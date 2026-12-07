@@ -247,9 +247,11 @@ for the business model and use cases.
   always act on the caller's own purchase. A missing or malformed cookie is an expired
   session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
   `Cors:AllowedOrigins` (credentialed CORS); without it the cookie only works same-origin.
-- **Data ownership:** `Event` belongs to EventService and `VenueSeat`/`SeatZone` to
-  VenueService. BookingService only reads them through `IEventCatalog` and
-  `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
+- **Data ownership:** `Event` belongs to EventService and the seat map (seats, zones) to
+  VenueService; BookingService never edits them. Each event seat keeps its venue seat's id,
+  zone, label and row as VenueService defines them (strings, not UUIDs), copied from the
+  pinned map version: a version never changes, so reads need no venue lookup. In-memory
+  catalogs are local test mocks, not an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
   → Api. The MVP-02 flow (buyer token, per-seat `X-Idempotency-Key`) is retired; only
   `tickets.IdempotencyKey` remains, kept for the tickets it sold. The seat routes keep the

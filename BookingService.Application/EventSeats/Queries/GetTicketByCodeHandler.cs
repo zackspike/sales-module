@@ -10,12 +10,10 @@ namespace BookingService.Application.EventSeats.Queries;
 public sealed class GetTicketByCodeHandler
 {
     private readonly IEventSeatRepository _eventSeatRepository;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
 
-    public GetTicketByCodeHandler(IEventSeatRepository eventSeatRepository, IVenueSeatCatalog venueSeatCatalog)
+    public GetTicketByCodeHandler(IEventSeatRepository eventSeatRepository)
     {
         _eventSeatRepository = eventSeatRepository;
-        _venueSeatCatalog = venueSeatCatalog;
     }
 
     /// <summary>
@@ -29,15 +27,6 @@ public sealed class GetTicketByCodeHandler
         }
 
         var sale = await _eventSeatRepository.GetSaleByTicketCodeAsync(query.TicketCode.Trim(), cancellationToken);
-        if (sale is null)
-        {
-            return null;
-        }
-
-        var venueSeat = await _venueSeatCatalog.GetByIdAsync(sale.Seat.VenueSeatId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Event seat {sale.Seat.Id} references venue seat {sale.Seat.VenueSeatId}, which is not in the catalog.");
-
-        return IssuedTicket.From(sale, venueSeat.SeatNumber);
+        return sale is null ? null : IssuedTicket.From(sale, sale.Seat.Label);
     }
 }

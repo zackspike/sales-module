@@ -22,7 +22,7 @@ public class InMemoryEventCatalog : IEventCatalog
         DateTime.Parse("2026-11-20T20:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         DateTime.Parse("2026-09-01T00:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         DateTime.Parse("2026-11-20T19:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
-        [new EventZone(InMemoryVenueSeatCatalog.DefaultZoneId.ToString(), "General", 50_000)]);
+        [new EventZone(InMemoryVenueSeatCatalog.DefaultZoneId, "General", 50_000)]);
 
     public InMemoryEventCatalog()
     {
