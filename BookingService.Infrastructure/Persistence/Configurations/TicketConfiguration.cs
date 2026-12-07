@@ -41,11 +41,22 @@ public class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         builder.Property(t => t.SoldAtUtc)
             .IsRequired();
 
+        // Per-seat key of the retired MVP-02 sale. Kept so tickets it sold keep their key; nothing writes it now,
+        // so new tickets leave it empty (excluded from the unique index below).
         builder.Property<Guid>("IdempotencyKey")
             .IsRequired();
 
         builder.HasIndex("IdempotencyKey")
             .IsUnique()
             .HasFilter("\"IdempotencyKey\" != '00000000-0000-0000-0000-000000000000'");
+
+        // Key of the "Pagar" that sold the ticket. One key sells every seat of the purchase, so it lives in
+        // purchase_sales.
+        builder.Property<Guid?>(PostgresPurchaseSaleRepository.PurchaseSaleKeyPropertyName);
+
+        builder.HasOne<PurchaseSaleRow>()
+            .WithMany()
+            .HasForeignKey(PostgresPurchaseSaleRepository.PurchaseSaleKeyPropertyName)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

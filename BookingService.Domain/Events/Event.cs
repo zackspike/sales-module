@@ -1,21 +1,22 @@
 namespace BookingService.Domain.Events;
 
-// TODO: property names follow the contract agreed with EventService. If it can be renegotiated, consider
-// dropping the redundant "Event" prefix (EventDateTime -> StartsAtUtc, EventSalesStart/EndDateTime ->
-// SalesStartAtUtc/SalesEndAtUtc) and stating the time zone with the "Utc" suffix, as SoldAtUtc and ExpiresAtUtc do.
-// Note: the sales window (EventSalesStartDateTime/EventSalesEndDateTime) is not enforced by any use case yet.
+// Note: the sales window (SalesStartAtUtc/SalesEndAtUtc) is not enforced by any use case yet.
 
 /// <summary>
-/// Represents an event in the booking domain (SP-03 / ALIGN-01).
-/// The shared event model agreed with EventService and VenueService.
+/// Booking's copy of an event owned by EventService, as its <c>events.lifecycle</c> contract describes it.
+/// Holds only what Booking uses: no organizer, description or poster.
 /// </summary>
+/// <param name="Version">EventService's version of the event; it goes up by 1 with every change.</param>
+/// <param name="VenueMapVersion">Version of the venue's seat map that <paramref name="Zones"/> come from; it never changes.</param>
+/// <param name="Zones">The zones of that seat map and their prices.</param>
 public sealed record Event(
     Guid Id,
+    long Version,
     string Name,
-    Guid ArtistId,
-    string ArtistName,
+    string Artist,
     Guid VenueId,
-    string VenueName,
-    DateTime EventDateTime,
-    DateTime EventSalesStartDateTime,
-    DateTime EventSalesEndDateTime);
+    int VenueMapVersion,
+    DateTime StartsAtUtc,
+    DateTime SalesStartAtUtc,
+    DateTime SalesEndAtUtc,
+    IReadOnlyList<EventZone> Zones);
