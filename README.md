@@ -52,7 +52,7 @@ booking-service/
    docker compose up -d   # PostgreSQL on localhost:5433 and Redis on localhost:6381 (used by appsettings.Development.json), Kafka on localhost:9092
    dotnet run --project BookingService.Api
    ```
-   In Development the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
+   In every environment but `Testing` the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
    database starts empty; only the in-memory fallback preloads a dummy event (`11111111-1111-1111-1111-111111111111`,
    "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`), whose sales window stays open until 2099.
    To apply migrations manually instead: `dotnet tool restore && dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api`.
@@ -145,7 +145,7 @@ deployment manifest.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI; every environment but `Testing` applies EF Core migrations on startup. |
 | `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |

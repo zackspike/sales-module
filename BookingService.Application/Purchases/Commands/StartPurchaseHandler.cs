@@ -55,7 +55,8 @@ public sealed class StartPurchaseHandler
             return StartPurchaseResult.Failed(StartPurchaseStatus.EventNotFound);
         }
 
-        // Only the opening is checked: a session opened in time may still pay after the window closes.
+        // The window is checked when the purchase starts, never when it pays: a session opened in time may
+        // still pay after the window closes.
         switch (@event.SalesStateAt(nowUtc))
         {
             case EventSalesState.NotOpen:
