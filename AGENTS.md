@@ -237,7 +237,7 @@ for the business model and use cases.
   and pricing calculations. Event search belongs to SearchService, not this service.
 - **Seat choice:** the fan always chooses the seat; the backend never assigns one.
 - **`InvalidOperationException` is a 500, not a 400:** it signals a server-side
-  inconsistency (e.g. an event seat whose venue seat is missing from the catalog),
+  inconsistency, not a client error.
   not a client error. Only `ArgumentException` maps to 400.
 - **The purchase is identified only by the `purchaseId` cookie:** `POST /purchase` issues
   it (HttpOnly, Secure, SameSite=Strict, Path = the request's `PathBase`: `/booking`
@@ -247,9 +247,17 @@ for the business model and use cases.
   always act on the caller's own purchase. A missing or malformed cookie is an expired
   session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
   `Cors:AllowedOrigins` (credentialed CORS); without it the cookie only works same-origin.
-- **Data ownership:** `Event` belongs to EventService and `VenueSeat`/`SeatZone` to
-  VenueService. BookingService only reads them through `IEventCatalog` and
-  `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
+- **Data ownership and venue inventory:** `Event` belongs to EventService and the
+  venue map belongs to VenueService. Booking reads the immutable map version pinned
+  by each event and snapshots the matching priced-zone seats on `EventSeat`,
+  including the venue seat id, zone id and formatted seat label. There is no
+  `VenueSeat` table and reserve, purchase and seat queries never look up VenueService.
+  VenueService map versions are immutable, so the map is read when building inventory
+  and snapshotted on arrival; a separate table would duplicate static map data without
+  helping hot paths. VenueService outages can delay inventory creation or a safe
+  pre-sales rebuild, but do not block event consumption or requests using existing
+  local inventory. In-memory venue map data is only a local fallback/test fixture, not
+  an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
   → Api. The MVP-02 flow (buyer token, per-seat `X-Idempotency-Key`) is retired; only
   `tickets.IdempotencyKey` remains, kept for the tickets it sold. The seat routes keep the
@@ -276,15 +284,20 @@ for the business model and use cases.
   window, priced zones) and EventService's `version`, which decides whether a message is
   newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
   never by a message; the window is stored but no use case enforces it yet.
-- **Open — VenueService integration:** there is no `VenueSeat` table (`VenueSeatId` and
-  `ZoneId` are plain ids). The seats of an event are those of the pinned seat map
-  (`GET /venues/{venue_id}/map?version={venue_map_version}`) whose `zone` is a zone's
-  `venue_zone_id`, but that endpoint has no service role for Booking yet, so event seats
-  are not created from it. Options:
-  - Local replica, synchronized from VenueService: `VenueSeat` is on the hot paths, so it
-    benefits most, and FKs/joins are possible.
-  - Remote lookup (possibly cached): no duplicated data, but every request depends on
-    VenueService.
+- **Venue inventory snapshot:** each event's seats come from its pinned immutable map
+  (`GET /venues/{venue_id}/map?version={venue_map_version}`), limited to zones priced by
+  the event. The inventory stores VenueService's string ids and a `row-label` snapshot
+  (or just `label` when no row exists) on `EventSeat`; a separate `VenueSeat` table
+  would duplicate static map data without helping the hot paths. The map is fetched
+  asynchronously after event updates and by a periodic retrying worker, so VenueService
+  outages delay only missing inventory. A changed venue or map version may replace the
+  snapshot before sales start only while no seat has sold or ticketed. Reserve and
+  purchase use only the local snapshot, so their availability is independent of
+  VenueService. VenueService's `(row, label)` pair is unique only within a zone, so the
+  stable string `VenueSeatId`, not the display label, is the inventory key. The WireMock
+  success and failure stubs include hand-edited mappings; regenerating VenueService or
+  Auth stubs overwrites those edits, so restore the scenarios and success-map response
+  after generation.
 
 ### Workflow Protocol
 

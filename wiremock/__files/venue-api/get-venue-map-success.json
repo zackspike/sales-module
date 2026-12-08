@@ -1,0 +1,95 @@
+{
+  "venueId": "{{request.path.id}}",
+  "version": {{request.query.version}},
+  "createdAt": "2026-01-01T12:00:00Z",
+  "stage": {
+    "label": "label",
+    "outline": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "zone-a",
+      "name": "Zone A",
+      "outline": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 0
+        },
+        {
+          "x": 1,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "id": "zone-b",
+      "name": "Zone B",
+      "outline": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  ],
+  "seats": [
+    {
+      "id": "seat-a-1",
+      "label": "12",
+      "row": "A",
+      "zone": "zone-a",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation": 0
+    },
+    {
+      "id": "seat-a-2",
+      "label": "2",
+      "row": "A",
+      "zone": "zone-a",
+      "position": {
+        "x": 1,
+        "y": 0
+      },
+      "rotation": 0
+    },
+    {
+      "id": "seat-b-1",
+      "label": "1",
+      "row": "B",
+      "zone": "zone-b",
+      "position": {
+        "x": 0,
+        "y": 1
+      },
+      "rotation": 0
+    }
+  ]
+}

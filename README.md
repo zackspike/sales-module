@@ -62,6 +62,11 @@ booking-service/
    `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
    With it, the `events` table is also fed from EventService's topic `events.lifecycle`, which needs
    `EventService:BaseUrl` to load the published events on the first start (the API does not start without it).
+   Optionally, set `VenueService:BaseUrl` with `Auth:BaseUrl`, `Auth:Username` and `Auth:Password` to build
+   each event's inventory asynchronously from its pinned venue map. A worker retries missing maps after service
+   outages; reserve and purchase continue to use local seat snapshots and never call VenueService.
+   The map versions are immutable; the snapshot stores VenueService's string seat/zone IDs and the display label.
+   No separate `VenueSeat` table or request-time lookup is used.
 
    **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
    * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
@@ -89,6 +94,15 @@ booking-service/
    | | `Void` | `/authorize` answers `429` again and `/capture` answers `409`. |
    | `payment-init` | `Unavailable`, `Timeout` | `/init` answers `503`, or after 15 s. |
    | `payment-capture` | `NotAuthorized`, `Unavailable`, `Timeout` | `/capture` answers `409`, `503`, or after 15 s, whatever the token's state. |
+
+   **VenueService/Auth mock:** the generated `venue-api` and `auth-api` stubs are checked in with the downloaded
+   contracts. The pinned map success response includes multiple zones and seat labels; the `venue-map-failure`
+   scenario can be set to `Unauthorized`, `Unavailable`, `Timeout`, or `NotFound`. Auth's `auth-login-failure`
+   scenario supports `Unauthorized`, `Unavailable`, or `Timeout`. Set a state with
+   `PUT http://localhost:3001/__admin/scenarios/{scenario}/state` and `{"state":"<state>"}`; each failure
+   mapping resets its scenario to `Started` after one response. Reset all scenarios with
+   `POST http://localhost:3001/__admin/scenarios/reset`. The success-map and failure scenarios are hand-edited;
+   regenerating these stubs overwrites those edits, so reapply them after generation.
 
    For example, decline → approve → capture: set `Declining`, call `/authorize`, set `Started`, call `/authorize`
    again with a new key, then capture. N declines → `429` → capture `409`: set `Declining`, call `/authorize` N
@@ -161,6 +175,10 @@ deployment manifest.
 | `EventLifecycle__Topic` | `events.lifecycle` | EventService's topic. ASCII letters, digits, `.`, `_` and `-` only. |
 | `EventLifecycle__GroupId` | `booking-service` | Consumer group of the topic, as EventService's contract gives it. |
 | `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before reading again a message the database failed to store, and the first backoff after a broker or EventService failure: it doubles, with jitter, up to 5 minutes, and never ends before EventService's `Retry-After`. Must be positive. |
+| `VenueService__BaseUrl` | unset | Optional VenueService base URL. When set, asynchronously builds each event's local seat inventory from its pinned map after event updates and during periodic scans. Unset: no VenueService client or worker is registered. |
+| `Auth__BaseUrl` | unset | Auth login base URL; required with `VenueService__BaseUrl`. |
+| `Auth__Username` | unset | Partner username for Auth; required with `VenueService__BaseUrl`. |
+| `Auth__Password` | unset | Partner password for Auth; required with `VenueService__BaseUrl`. Supply through an environment/deployment secret, never a committed file. |
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |

@@ -1,0 +1,20 @@
+{
+  "name": "GET /venues/{id}/map",
+  "priority": 10,
+  "request": {
+    "method": "GET",
+    "urlPathTemplate": "/venues/{id}/map",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer accessToken"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "venue-api/get-venue-map-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

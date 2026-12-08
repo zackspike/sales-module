@@ -1,0 +1,18 @@
+{
+  "name": "POST /auth/login - unauthorized once",
+  "priority": 1,
+  "scenarioName": "auth-login-failure",
+  "requiredScenarioState": "Unauthorized",
+  "newScenarioState": "Started",
+  "request": {
+    "method": "POST",
+    "urlPath": "/auth/login"
+  },
+  "response": {
+    "status": 401,
+    "bodyFileName": "auth-api/post-auth-login-unauthorized.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

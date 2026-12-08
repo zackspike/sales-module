@@ -2,5 +2,13 @@
     {
         "repo": "hjanssena/dsaster-event-management",
         "version": "v0.0.0-alpha"
+    },
+    {
+        "repo": "HectorBarrera13/venues",
+        "version": "v0.4.1"
+    },
+    {
+        "repo": "DanielKao72/TicketDSaster-Auth",
+        "version": "v0.3.0"
     }
 ]

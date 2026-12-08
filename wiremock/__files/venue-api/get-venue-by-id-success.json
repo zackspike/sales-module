@@ -1,0 +1,18 @@
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "name": "name",
+  "description": "description",
+  "address": "address",
+  "city": "city",
+  "country": "MX",
+  "location": {
+    "lat": 19.4245,
+    "lng": -99.1951
+  },
+  "externalId": "externalId",
+  "externalSource": "externalSource",
+  "osmRef": "way:123456",
+  "latestMapVersion": 0,
+  "ownerId": "ownerId",
+  "createdAt": "2026-01-01T12:00:00Z"
+}

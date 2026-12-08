@@ -1,0 +1,15 @@
+{
+  "name": "POST /venues/{id}/map",
+  "priority": 6,
+  "request": {
+    "method": "POST",
+    "urlPathTemplate": "/venues/{id}/map"
+  },
+  "response": {
+    "status": 201,
+    "bodyFileName": "venue-api/save-venue-map-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

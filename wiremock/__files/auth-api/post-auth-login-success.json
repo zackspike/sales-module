@@ -1,0 +1,5 @@
+{
+  "accessToken": "accessToken",
+  "tokenType": "Bearer",
+  "expiresIn": 28800
+}
