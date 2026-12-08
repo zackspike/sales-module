@@ -36,24 +36,19 @@ public sealed class BuildEventInventoryHandler
         }
 
         var currentSnapshot = await _seats.GetInventorySnapshotAsync(eventId, cancellationToken);
-        var desiredSnapshot = new EventInventorySnapshot(eventId, @event.VenueId, @event.VenueMapVersion);
-        if (currentSnapshot == desiredSnapshot)
+        if (currentSnapshot == EventInventorySnapshot.For(@event))
         {
             return BuildEventInventoryStatus.Unchanged;
         }
 
         var currentSeats = await _seats.GetByEventAsync(eventId, cancellationToken);
         var hasTickets = await _seats.HasTicketsAsync(eventId, cancellationToken);
-        if (!EventInventoryFactory.CanReplaceInventory(
-                @event, currentSnapshot, currentSeats, hasTickets, DateTime.UtcNow))
+        if (!EventInventoryFactory.CanReplaceInventory(@event, currentSeats, hasTickets, DateTime.UtcNow))
         {
-            var status = currentSnapshot is null
-                ? BuildEventInventoryStatus.ManualInventoryProtected
-                : BuildEventInventoryStatus.RebuildNotAllowed;
             _logger.LogWarning(
                 "Keeping event {EventId}'s existing seat inventory: it has sold seats or tickets, or its sales window has started.",
                 eventId);
-            return status;
+            return BuildEventInventoryStatus.RebuildNotAllowed;
         }
 
         var map = await _venueMaps.GetMapAsync(@event.VenueId, @event.VenueMapVersion, cancellationToken);
@@ -82,7 +77,6 @@ public enum BuildEventInventoryStatus
     Unchanged,
     EventNotFound,
     MapUnavailable,
-    ManualInventoryProtected,
     RebuildNotAllowed,
     ChangedDuringBuild
 }

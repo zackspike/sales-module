@@ -35,9 +35,13 @@ public static class EventInventoryFactory
             .ToList();
     }
 
+    /// <summary>
+    /// Whether the event's seats may be replaced by a new build. Never once a seat is sold or ticketed. Before sales
+    /// open nobody can hold a seat, so any inventory may be rebuilt; after that, replacing seats would drop the ones
+    /// fans are holding, so only an event without seats gets its first build.
+    /// </summary>
     public static bool CanReplaceInventory(
         Event @event,
-        EventInventorySnapshot? currentSnapshot,
         IReadOnlyCollection<EventSeat> currentSeats,
         bool hasTickets,
         DateTime nowUtc)
@@ -47,11 +51,6 @@ public static class EventInventoryFactory
             return false;
         }
 
-        if (currentSnapshot is null)
-        {
-            return true;
-        }
-
-        return nowUtc < @event.SalesStartAtUtc;
+        return nowUtc < @event.SalesStartAtUtc || currentSeats.Count == 0;
     }
 }

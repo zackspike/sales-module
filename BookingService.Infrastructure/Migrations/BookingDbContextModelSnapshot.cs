@@ -27,6 +27,10 @@ namespace BookingService.Infrastructure.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("PricedZoneIds")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("VenueId")
                         .HasColumnType("uuid");
 

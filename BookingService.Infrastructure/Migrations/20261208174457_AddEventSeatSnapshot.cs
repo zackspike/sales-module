@@ -44,7 +44,8 @@ public partial class AddEventSeatSnapshot : Migration
             {
                 EventId = table.Column<Guid>(type: "uuid", nullable: false),
                 VenueId = table.Column<Guid>(type: "uuid", nullable: false),
-                VenueMapVersion = table.Column<int>(type: "integer", nullable: false)
+                VenueMapVersion = table.Column<int>(type: "integer", nullable: false),
+                PricedZoneIds = table.Column<string>(type: "text", nullable: false)
             },
             constraints: table =>
             {

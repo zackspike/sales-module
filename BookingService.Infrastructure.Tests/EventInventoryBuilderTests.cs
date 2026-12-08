@@ -20,7 +20,7 @@ public class EventInventoryBuilderTests
     {
         var @event = InMemoryEventCatalog.DefaultEvent;
         var catalog = new InMemoryEventCatalog();
-        var repository = new InMemoryEventSeatRepository(seedDefaultInventory: true);
+        var repository = new InMemoryEventSeatRepository();
         var mapSource = new TestVenueMapSource(new VenueMap(
             @event.VenueId.ToString(),
             @event.VenueMapVersion,
@@ -47,7 +47,7 @@ public class EventInventoryBuilderTests
         {
             await cache.Invalidated.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var snapshot = await repository.GetInventorySnapshotAsync(@event.Id, CancellationToken.None);
-            Assert.Equal(new EventInventorySnapshot(@event.Id, @event.VenueId, @event.VenueMapVersion), snapshot);
+            Assert.Equal(EventInventorySnapshot.For(@event), snapshot);
             Assert.Equal("remote-seat-1", Assert.Single(await repository.GetByEventAsync(@event.Id, CancellationToken.None)).VenueSeatId);
             Assert.Equal(1, cache.InvalidateCalls);
         }
@@ -91,7 +91,7 @@ public class EventInventoryBuilderTests
             await using var db = new BookingDbContext(postgres.Options);
             db.Events.Add(@event);
             db.EventSeats.Add(oldSeat);
-            db.EventInventorySnapshots.Add(new(eventId, venueId, 1));
+            db.EventInventorySnapshots.Add(new(eventId, venueId, 1, "zone-a"));
             await db.SaveChangesAsync();
 
             try
@@ -113,7 +113,7 @@ public class EventInventoryBuilderTests
                 Assert.Equal("1", seats.Single(seat => seat.VenueSeatId == "remote-seat-1").Label);
                 Assert.Equal("A", seats.Single(seat => seat.VenueSeatId == "remote-seat-1").Row);
                 Assert.Equal(
-                    new EventInventorySnapshot(eventId, venueId, 2),
+                    new EventInventorySnapshot(eventId, venueId, 2, "zone-a"),
                     await db.EventInventorySnapshots.AsNoTracking().SingleAsync(snapshot => snapshot.EventId == eventId));
                 Assert.Equal(1, cache.InvalidateCalls);
             }

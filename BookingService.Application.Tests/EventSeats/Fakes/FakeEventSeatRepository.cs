@@ -59,14 +59,14 @@ public sealed class FakeEventSeatRepository(params EventSeat[] initialSeats) : I
             var currentSeats = _seats.Where(seat => seat.EventId == @event.Id).ToArray();
             var hasTickets = _sales.Any(sale => sale.Seat.EventId == @event.Id);
             if (currentSnapshot != expectedSnapshot
-                || !EventInventoryFactory.CanReplaceInventory(@event, currentSnapshot, currentSeats, hasTickets, DateTime.UtcNow))
+                || !EventInventoryFactory.CanReplaceInventory(@event, currentSeats, hasTickets, DateTime.UtcNow))
             {
                 return Task.FromResult(false);
             }
 
             _seats.RemoveAll(seat => seat.EventId == @event.Id);
             _seats.AddRange(replacement);
-            _inventorySnapshots[@event.Id] = new(@event.Id, @event.VenueId, @event.VenueMapVersion);
+            _inventorySnapshots[@event.Id] = EventInventorySnapshot.For(@event);
             return Task.FromResult(true);
         }
     }

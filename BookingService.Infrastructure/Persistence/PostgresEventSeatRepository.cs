@@ -82,8 +82,7 @@ public sealed class PostgresEventSeatRepository : IEventSeatRepository
         var hasTickets = await _dbContext.Tickets.AnyAsync(
             ticket => _dbContext.EventSeats.Any(seat => seat.EventId == @event.Id && seat.Id == ticket.EventSeatId),
             cancellationToken);
-        if (!EventInventoryFactory.CanReplaceInventory(
-                currentEvent, currentSnapshot, currentSeats, hasTickets, DateTime.UtcNow))
+        if (!EventInventoryFactory.CanReplaceInventory(currentEvent, currentSeats, hasTickets, DateTime.UtcNow))
         {
             return false;
         }
@@ -101,8 +100,7 @@ public sealed class PostgresEventSeatRepository : IEventSeatRepository
             .ExecuteDeleteAsync(cancellationToken);
         _dbContext.ChangeTracker.Clear();
 
-        _dbContext.EventInventorySnapshots.Add(
-            new EventInventorySnapshot(@event.Id, @event.VenueId, @event.VenueMapVersion));
+        _dbContext.EventInventorySnapshots.Add(EventInventorySnapshot.For(@event));
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         var distinctSeats = replacement
@@ -169,7 +167,6 @@ public sealed class PostgresEventSeatRepository : IEventSeatRepository
             values.Add(seat.Status.ToString());
         }
 
-        sql.Append(" ON CONFLICT (\"EventId\", \"VenueSeatId\") DO NOTHING");
         return FormattableStringFactory.Create(sql.ToString(), values.ToArray());
     }
 }

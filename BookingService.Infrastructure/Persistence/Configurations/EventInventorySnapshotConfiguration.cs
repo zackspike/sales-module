@@ -14,6 +14,7 @@ public sealed class EventInventorySnapshotConfiguration : IEntityTypeConfigurati
 
         builder.Property(snapshot => snapshot.VenueId).IsRequired();
         builder.Property(snapshot => snapshot.VenueMapVersion).IsRequired();
+        builder.Property(snapshot => snapshot.PricedZoneIds).IsRequired();
 
         builder.HasOne<Event>()
             .WithMany()

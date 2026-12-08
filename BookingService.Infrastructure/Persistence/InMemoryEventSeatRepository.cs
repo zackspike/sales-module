@@ -91,13 +91,13 @@ public sealed class InMemoryEventSeatRepository : IEventSeatRepository
                 ? existing.Values.ToArray()
                 : [];
             if (currentSnapshot != expectedSnapshot
-                || !EventInventoryFactory.CanReplaceInventory(@event, currentSnapshot, currentSeats, false, DateTime.UtcNow))
+                || !EventInventoryFactory.CanReplaceInventory(@event, currentSeats, false, DateTime.UtcNow))
             {
                 return Task.FromResult(false);
             }
 
             _seatsByEvent[@event.Id] = replacement.ToDictionary(seat => seat.Id);
-            _snapshotsByEvent[@event.Id] = new(@event.Id, @event.VenueId, @event.VenueMapVersion);
+            _snapshotsByEvent[@event.Id] = EventInventorySnapshot.For(@event);
             return Task.FromResult(true);
         }
     }

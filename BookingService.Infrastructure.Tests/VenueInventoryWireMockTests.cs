@@ -103,7 +103,7 @@ public class VenueInventoryWireMockTests(VenueInventoryWireMockFixture mock)
         Assert.Equal(["12", "2"], seats.Select(seat => seat.Label));
         Assert.Equal(["A", "A"], seats.Select(seat => seat.Row));
         Assert.Equal(
-            new EventInventorySnapshot(EventId, VenueId, 7),
+            new EventInventorySnapshot(EventId, VenueId, 7, PricedZone),
             await repository.GetInventorySnapshotAsync(EventId, CancellationToken.None));
         Assert.All(seats, seat => Assert.Equal(PricedZone, seat.ZoneId));
     }

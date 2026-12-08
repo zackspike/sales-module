@@ -67,32 +67,35 @@ public class EventInventoryFactoryTests
     }
 
     [Fact]
-    public void Initial_inventory_can_be_built_after_sales_start_unless_manual_inventory_is_sold_or_ticketed()
+    public void Before_sales_start_seats_can_be_replaced_unless_sold_or_ticketed()
     {
         var @event = EventOf([]);
         var seat = EventSeat.CreateAvailable(EventId, "seat-a", "zone-a", "A-1");
 
-        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, null, [], false, SalesStart.AddDays(1)));
-        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], false, SalesStart.AddDays(1)));
-        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], true, SalesStart.AddDays(-1)));
+        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, [seat], false, SalesStart.AddDays(-1)));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, [seat], true, SalesStart.AddDays(-1)));
 
         seat.Sell(PurchaseHolding(seat), SalesStart.AddDays(-2));
-        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, null, [seat], false, SalesStart.AddDays(-1)));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, [seat], false, SalesStart.AddDays(-1)));
     }
 
     [Fact]
-    public void Marked_inventory_can_only_be_replaced_before_sales_start_without_sold_seats_or_tickets()
+    public void After_sales_start_only_an_event_without_seats_gets_its_first_build()
     {
         var @event = EventOf([]);
-        var marker = new EventInventorySnapshot(EventId, VenueId, 2);
         var seat = EventSeat.CreateAvailable(EventId, "seat-a", "zone-a", "A-1");
 
-        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart.AddDays(-1)));
-        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart));
-        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], true, SalesStart.AddDays(-1)));
+        Assert.True(EventInventoryFactory.CanReplaceInventory(@event, [], false, SalesStart));
+        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, [seat], false, SalesStart));
+    }
 
-        seat.Sell(PurchaseHolding(seat), SalesStart.AddDays(-2));
-        Assert.False(EventInventoryFactory.CanReplaceInventory(@event, marker, [seat], false, SalesStart.AddDays(-1)));
+    [Fact]
+    public void Snapshot_records_the_priced_zones_in_a_stable_order()
+    {
+        var snapshot = EventInventorySnapshot.For(EventOf([new EventZone("zone-b", "B", 1), new EventZone("zone-a", "A", 2)]));
+
+        Assert.Equal(new EventInventorySnapshot(EventId, VenueId, 3, "zone-a,zone-b"), snapshot);
+        Assert.NotEqual(snapshot, EventInventorySnapshot.For(EventOf([new EventZone("zone-a", "A", 2)])));
     }
 
     private static Event EventOf(IReadOnlyList<EventZone> zones) => new(

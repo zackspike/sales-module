@@ -46,7 +46,9 @@ public sealed class EventInventoryBuilder : BackgroundService
                 var events = await scope.ServiceProvider
                     .GetRequiredService<IEventCatalog>()
                     .GetAllAsync(cancellationToken);
-                foreach (var @event in events)
+                // A show that already started sells nothing more, so its inventory needs no build.
+                var nowUtc = DateTime.UtcNow;
+                foreach (var @event in events.Where(@event => @event.StartsAtUtc > nowUtc))
                 {
                     _queue.Enqueue(@event.Id);
                 }
