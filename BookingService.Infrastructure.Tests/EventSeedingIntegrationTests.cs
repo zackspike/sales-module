@@ -24,8 +24,9 @@ public class EventSeedingIntegrationTests
         // Assert: Venue seats match the default inventory legend (A-1..A-50)
         var venueSeats = InMemoryDefaultInventory.DefaultVenueSeats;
         Assert.Equal(50, venueSeats.Count);
-        Assert.Equal("A-1", venueSeats[0].SeatNumber);
-        Assert.Equal("A-50", venueSeats[^1].SeatNumber);
+        Assert.Equal("1", venueSeats[0].Label);
+        Assert.Equal("50", venueSeats[^1].Label);
+        Assert.Equal("A", venueSeats[0].Row);
         Assert.All(venueSeats, vs => Assert.Equal(InMemoryDefaultInventory.DefaultZoneId, vs.ZoneId));
 
         // Assert: Event seats exist in repository matching the venue seats (DOM-03 / APP-03)
@@ -39,7 +40,9 @@ public class EventSeedingIntegrationTests
             Assert.Equal(EventSeatStatus.Available, s.Status);
             Assert.Equal(defaultEvent.Id, s.EventId);
             Assert.Equal(InMemoryDefaultInventory.DefaultZoneId, s.ZoneId);
-            Assert.Equal(InMemoryDefaultInventory.DefaultVenueSeats.Single(v => v.Id == s.VenueSeatId).SeatNumber, s.SeatNumber);
+            var venueSeat = InMemoryDefaultInventory.DefaultVenueSeats.Single(v => v.Id == s.VenueSeatId);
+            Assert.Equal(venueSeat.Label, s.Label);
+            Assert.Equal(venueSeat.Row, s.Row);
             Assert.NotEqual(Guid.Empty, s.Id);
         });
     }

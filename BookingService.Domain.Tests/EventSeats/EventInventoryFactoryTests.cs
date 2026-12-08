@@ -13,25 +13,46 @@ public class EventInventoryFactoryTests
     [Fact]
     public void Generates_available_seats_only_for_known_priced_zones()
     {
-        var @event = EventOf([new EventZone("zone-a", "A", 10), new EventZone("zone-unknown", "Unknown", 20)]);
+        const string zoneA = "zone-a";
+        const string zoneB = "zone_b";
+        var @event = EventOf([
+            new EventZone(zoneA, "A", 10),
+            new EventZone("zone-unknown", "Unknown", 20)
+        ]);
         var map = new VenueMap(
             VenueId.ToString(),
             3,
-            ["zone-a", "zone-b"],
+            [zoneA, zoneB],
             [
-                new VenueSeat("seat-a", "zone-a", "A-1"),
-                new VenueSeat("seat-b", "zone-b", "B-1"),
-                new VenueSeat("seat-null", null, "C-1"),
-                new VenueSeat("seat-unknown", "zone-unknown", "D-1")
+                new VenueSeat("seat-a", zoneA, "1", "A"),
+                new VenueSeat("seat-no-row", zoneA, "General", null),
+                new VenueSeat("seat-b", zoneB, "B-1", "B"),
+                new VenueSeat("seat-null", null, "C-1", "C"),
+                new VenueSeat("seat-unknown", "zone-unknown", "D-1", "D")
             ]);
 
         var seats = EventInventoryFactory.GenerateEventSeats(@event, map);
 
-        var seat = Assert.Single(seats);
-        Assert.Equal("seat-a", seat.VenueSeatId);
-        Assert.Equal("zone-a", seat.ZoneId);
-        Assert.Equal("A-1", seat.SeatNumber);
-        Assert.Equal(EventSeatStatus.Available, seat.Status);
+        Assert.Collection(
+            seats,
+            seat =>
+            {
+                Assert.Equal(EventId, seat.EventId);
+                Assert.Equal("seat-a", seat.VenueSeatId);
+                Assert.Equal(zoneA, seat.ZoneId);
+                Assert.Equal("1", seat.Label);
+                Assert.Equal("1", seat.Label);
+                Assert.Equal("A", seat.Row);
+                Assert.Equal(EventSeatStatus.Available, seat.Status);
+            },
+            seat =>
+            {
+                Assert.Equal("seat-no-row", seat.VenueSeatId);
+                Assert.Equal(zoneA, seat.ZoneId);
+                Assert.Equal("General", seat.Label);
+                Assert.Equal("General", seat.Label);
+                Assert.Null(seat.Row);
+            });
     }
 
     [Fact]

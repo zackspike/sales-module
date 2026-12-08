@@ -128,8 +128,7 @@ public sealed class VenueServiceClient : IVenueMapSource
                 throw new JsonException("VenueService returned a map seat without an id or label.");
             }
 
-            var seatNumber = seat.Row is null ? seat.Label : $"{seat.Row}-{seat.Label}";
-            return new VenueSeat(id, seat.Zone, seatNumber);
+            return new VenueSeat(id, seat.Zone, seat.Label, seat.Row);
         }).ToArray();
 
         return new VenueMap(body.VenueId, body.Version.Value, zoneIds, seats);

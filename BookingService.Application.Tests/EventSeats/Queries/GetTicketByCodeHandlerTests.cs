@@ -7,13 +7,13 @@ namespace BookingService.Application.Tests.EventSeats.Queries;
 public class GetTicketByCodeHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private const string ZoneId = "zone-a";
-    private const string VenueSeatId = "venue-seat-1";
+    private const string ZoneId = "zone_main";
+    private const string VenueSeatId = "seat_A-1";
 
     [Fact]
     public async Task Returns_the_ticket_with_its_seat_number()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "A-1");
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "1", "A");
         var repository = new FakeEventSeatRepository(seat);
         var code = repository.AddSale(seat).Ticket.TicketCode;
 
@@ -22,7 +22,8 @@ public class GetTicketByCodeHandlerTests
         Assert.NotNull(ticket);
         Assert.Equal(seat.Id, ticket.EventSeatId);
         Assert.Equal(EventId, ticket.EventId);
-        Assert.Equal("A-1", ticket.SeatNumber);
+        Assert.Equal("1", ticket.SeatNumber);
+        Assert.Equal("A", ticket.Row);
         Assert.Equal("Jane Doe", ticket.HolderName);
         Assert.Equal(code, ticket.TicketCode);
     }

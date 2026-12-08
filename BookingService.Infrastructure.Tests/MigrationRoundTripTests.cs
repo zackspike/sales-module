@@ -12,7 +12,8 @@ namespace BookingService.Infrastructure.Tests;
 public sealed class MigrationRoundTripTests
 {
     private const string PreviousMigration = "20261101063350_AddTicketCodeIndex";
-    private const string PreviousInventoryMigration = "20261205044350_AlignEventsWithEventService";
+    private const string BeforeVenueIdentifierMigration = "20261205044350_AlignEventsWithEventService";
+    private const string VenueIdentifierMigration = "20261207201922_VenueStringIdentifiers";
 
     private readonly PostgresFixture _postgres;
 
@@ -22,7 +23,7 @@ public sealed class MigrationRoundTripTests
     }
 
     [Fact]
-    public async Task AddPurchaseSalesAndOutbox_goes_down_and_up_cleanly()
+    public async Task Purchase_outbox_and_inventory_migrations_go_down_and_up_cleanly()
     {
         var connectionString = DatabaseConnectionString("roundtrip");
         var options = new DbContextOptionsBuilder<BookingDbContext>().UseNpgsql(connectionString).Options;
@@ -30,18 +31,19 @@ public sealed class MigrationRoundTripTests
         await using var db = new BookingDbContext(options);
         try
         {
-            await db.GetService<IMigrator>().MigrateAsync(PreviousInventoryMigration);
+            await db.GetService<IMigrator>().MigrateAsync(BeforeVenueIdentifierMigration);
             var eventId = Guid.NewGuid();
             var knownSeatId = Guid.Parse("00000001-0000-0000-0000-000000000000");
             await InsertLegacyEventAndSeatAsync(db, eventId, knownSeatId);
 
             await db.Database.MigrateAsync();
             Assert.True(await TablesExistAsync(db));
-            Assert.True(await SeatSnapshotColumnsExistAsync(db));
+            Assert.True(await InventorySnapshotExistsAsync(db));
             var migratedSeat = await db.EventSeats.SingleAsync(seat => seat.EventId == eventId);
             Assert.Equal(knownSeatId.ToString(), migratedSeat.VenueSeatId);
             Assert.Equal(InMemoryDefaultInventory.DefaultZoneId, migratedSeat.ZoneId);
-            Assert.Equal("A-1", migratedSeat.SeatNumber);
+            Assert.Equal("1", migratedSeat.Label);
+            Assert.Equal("A", migratedSeat.Row);
 
             await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
             Assert.False(await TablesExistAsync(db));
@@ -50,7 +52,7 @@ public sealed class MigrationRoundTripTests
             await db.Database.MigrateAsync();
             Assert.True(await TablesExistAsync(db));
             Assert.True(await TicketColumnExistsAsync(db));
-            Assert.True(await SeatSnapshotColumnsExistAsync(db));
+            Assert.True(await InventorySnapshotExistsAsync(db));
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         }
         finally
@@ -68,7 +70,7 @@ public sealed class MigrationRoundTripTests
         await using var db = new BookingDbContext(options);
         try
         {
-            await db.GetService<IMigrator>().MigrateAsync(PreviousInventoryMigration);
+            await db.GetService<IMigrator>().MigrateAsync(BeforeVenueIdentifierMigration);
             await InsertLegacyEventAndSeatAsync(
                 db,
                 Guid.NewGuid(),
@@ -77,8 +79,65 @@ public sealed class MigrationRoundTripTests
             var exception = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync());
 
             Assert.Contains("no seat label is known", exception.MessageText, StringComparison.OrdinalIgnoreCase);
-            Assert.False(await SeatSnapshotColumnsExistAsync(db));
+            Assert.False(await InventorySnapshotExistsAsync(db));
             Assert.Equal(1L, await ScalarAsync<long>(db, "SELECT count(*) FROM event_seats"));
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Venue_identifier_migration_preserves_legacy_rows_and_the_unique_index()
+    {
+        var connectionString = DatabaseConnectionString("venueids");
+        var options = new DbContextOptionsBuilder<BookingDbContext>().UseNpgsql(connectionString).Options;
+        var eventId = Guid.NewGuid();
+        var seatId = Guid.NewGuid();
+        var oldVenueSeatId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        var oldZoneId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+
+        await using var db = new BookingDbContext(options);
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync(BeforeVenueIdentifierMigration);
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO events
+                    ("Id", "Name", "Artist", "VenueId", "Version", "VenueMapVersion", "StartsAtUtc", "SalesStartAtUtc", "SalesEndAtUtc", "Zones")
+                VALUES ({0}, 'Legacy event', 'Artist', {1}, 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '[]'::jsonb)
+                """,
+                eventId,
+                Guid.NewGuid());
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO event_seats ("Id", "EventId", "VenueSeatId", "ZoneId", "Status")
+                VALUES ({0}, {1}, {2}, {3}, 'Available')
+                """,
+                seatId,
+                eventId,
+                oldVenueSeatId,
+                oldZoneId);
+
+            await db.GetService<IMigrator>().MigrateAsync(VenueIdentifierMigration);
+
+            var preservedVenueSeatId = await db.Database.SqlQuery<string>(
+                $"SELECT \"VenueSeatId\" AS \"Value\" FROM event_seats WHERE \"Id\" = {seatId}").SingleAsync();
+            var preservedZoneId = await db.Database.SqlQuery<string>(
+                $"SELECT \"ZoneId\" AS \"Value\" FROM event_seats WHERE \"Id\" = {seatId}").SingleAsync();
+            var labelsAreNull = await db.Database.SqlQuery<bool>(
+                $"SELECT \"Label\" IS NULL AS \"Value\" FROM event_seats WHERE \"Id\" = {seatId}").SingleAsync();
+            var rowsAreNull = await db.Database.SqlQuery<bool>(
+                $"SELECT \"Row\" IS NULL AS \"Value\" FROM event_seats WHERE \"Id\" = {seatId}").SingleAsync();
+            Assert.Equal(oldVenueSeatId.ToString(), preservedVenueSeatId);
+            Assert.Equal(oldZoneId.ToString(), preservedZoneId);
+            Assert.True(labelsAreNull);
+            Assert.True(rowsAreNull);
+            Assert.True(await ScalarAsync<bool>(db,
+                """SELECT to_regclass('"IX_event_seats_EventId_VenueSeatId"') IS NOT NULL"""));
+            Assert.True(await ScalarAsync<bool>(db,
+                "SELECT indexdef LIKE '%UNIQUE%' FROM pg_indexes WHERE indexname = 'IX_event_seats_EventId_VenueSeatId'"));
         }
         finally
         {
@@ -121,12 +180,8 @@ public sealed class MigrationRoundTripTests
                            WHERE table_name = 'tickets' AND column_name = 'PurchaseSaleIdempotencyKey')
             """);
 
-    private static async Task<bool> SeatSnapshotColumnsExistAsync(BookingDbContext db) =>
-        await ScalarAsync<bool>(db, """
-            SELECT EXISTS (SELECT 1 FROM information_schema.columns
-                           WHERE table_name = 'event_seats' AND column_name = 'SeatNumber')
-               AND to_regclass('event_inventory_snapshots') IS NOT NULL
-            """);
+    private static async Task<bool> InventorySnapshotExistsAsync(BookingDbContext db) =>
+        await ScalarAsync<bool>(db, "SELECT to_regclass('event_inventory_snapshots') IS NOT NULL");
 
     // The SQL is a constant of this test, not user input; SqlQuery would send it as a parameter instead of SQL.
 #pragma warning disable EF1002

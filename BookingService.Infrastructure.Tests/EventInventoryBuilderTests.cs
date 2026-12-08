@@ -25,7 +25,7 @@ public class EventInventoryBuilderTests
             @event.VenueId.ToString(),
             @event.VenueMapVersion,
             [InMemoryDefaultInventory.DefaultZoneId],
-            [new VenueSeat("remote-seat-1", InMemoryDefaultInventory.DefaultZoneId, "A-1")]));
+            [new VenueSeat("remote-seat-1", InMemoryDefaultInventory.DefaultZoneId, "1", "A")]));
         var cache = new CountingCache();
         var services = new ServiceCollection();
         services.AddLogging();
@@ -78,7 +78,11 @@ public class EventInventoryBuilderTests
                 [new EventZone("zone-a", "A", 500)]);
             var oldSeat = EventSeat.CreateAvailable(eventId, "old-seat", "zone-a", "A-OLD");
             var mapSeats = Enumerable.Range(1, 1201)
-                .Select(number => new VenueSeat($"remote-seat-{number}", "zone-a", $"A-{number}"))
+                .Select(number => new VenueSeat(
+                    $"remote-seat-{number}",
+                    "zone-a",
+                    number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "A"))
                 .ToArray();
             var mapSource = new PostgresTestVenueMapSource(
                 new VenueMap(venueId.ToString(), 2, ["zone-a"], mapSeats));
@@ -106,7 +110,8 @@ public class EventInventoryBuilderTests
                 var seats = await db.EventSeats.AsNoTracking().Where(seat => seat.EventId == eventId).ToListAsync();
                 Assert.Equal(1201, seats.Count);
                 Assert.DoesNotContain(seats, seat => seat.VenueSeatId == "old-seat");
-                Assert.Equal("A-1", seats.Single(seat => seat.VenueSeatId == "remote-seat-1").SeatNumber);
+                Assert.Equal("1", seats.Single(seat => seat.VenueSeatId == "remote-seat-1").Label);
+                Assert.Equal("A", seats.Single(seat => seat.VenueSeatId == "remote-seat-1").Row);
                 Assert.Equal(
                     new EventInventorySnapshot(eventId, venueId, 2),
                     await db.EventInventorySnapshots.AsNoTracking().SingleAsync(snapshot => snapshot.EventId == eventId));

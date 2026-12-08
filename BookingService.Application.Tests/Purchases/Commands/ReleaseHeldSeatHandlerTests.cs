@@ -9,8 +9,8 @@ namespace BookingService.Application.Tests.Purchases.Commands;
 public class ReleaseHeldSeatHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private const string ZoneId = "zone-a";
-    private const string VenueSeatId = "venue-seat-1";
+    private const string ZoneId = "zone_main";
+    private const string VenueSeatId = "seat_A-1";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromMinutes(10);
 
     [Fact]

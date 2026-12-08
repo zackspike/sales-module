@@ -100,7 +100,8 @@ public class VenueInventoryWireMockTests(VenueInventoryWireMockFixture mock)
         var seats = await repository.GetByEventAsync(EventId, CancellationToken.None);
 
         Assert.Equal(["seat-a-1", "seat-a-2"], seats.Select(seat => seat.VenueSeatId));
-        Assert.Equal(["A-12", "A-2"], seats.Select(seat => seat.SeatNumber));
+        Assert.Equal(["12", "2"], seats.Select(seat => seat.Label));
+        Assert.Equal(["A", "A"], seats.Select(seat => seat.Row));
         Assert.Equal(
             new EventInventorySnapshot(EventId, VenueId, 7),
             await repository.GetInventorySnapshotAsync(EventId, CancellationToken.None));
@@ -163,7 +164,7 @@ public class VenueInventoryWireMockTests(VenueInventoryWireMockFixture mock)
         public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
             Task.FromResult(eventId == @event.Id);
 
-        public Task<Event?> GetByIdAsync(Guid eventId, CancellationToken cancellationToken) =>
+        public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken) =>
             Task.FromResult(eventId == @event.Id ? @event : null);
 
         public Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>

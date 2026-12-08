@@ -26,7 +26,12 @@ public static class EventInventoryFactory
             .Where(seat => seat.ZoneId is { } zoneId
                 && pricedZoneIds.Contains(zoneId)
                 && mapZoneIds.Contains(zoneId))
-            .Select(seat => EventSeat.CreateAvailable(@event.Id, seat.Id, seat.ZoneId!, seat.SeatNumber))
+            .Select(seat => EventSeat.CreateAvailable(
+                @event.Id,
+                seat.Id,
+                seat.ZoneId!,
+                seat.Label,
+                seat.Row))
             .ToList();
     }
 
@@ -42,8 +47,6 @@ public static class EventInventoryFactory
             return false;
         }
 
-        // A missing marker means this is the first build. Existing unsold manual seats may be replaced
-        // regardless of the sales start; sold/ticketed manual inventory is protected above.
         if (currentSnapshot is null)
         {
             return true;

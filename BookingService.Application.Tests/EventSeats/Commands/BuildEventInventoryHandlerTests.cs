@@ -19,10 +19,10 @@ public class BuildEventInventoryHandlerTests
     {
         var @event = Event(version: 4, salesStartAtUtc: DateTime.UtcNow.AddDays(1), new EventZone(ZoneA, "A", 100));
         var map = Map(4,
-            new("seat-a-1", ZoneA, "A-1"),
-            new("seat-b-1", ZoneB, "B-1"),
-            new("unpriced", "zone-c", "C-1"),
-            new("unassigned", null, "D-1"));
+            new("seat-a-1", ZoneA, "1", "A"),
+            new("seat-b-1", ZoneB, "1", "B"),
+            new("unpriced", "zone-c", "1", "C"),
+            new("unassigned", null, "1", "D"));
         var context = new Context(@event, map);
 
         var status = await context.Handler.HandleAsync(EventId, CancellationToken.None);
@@ -34,7 +34,8 @@ public class BuildEventInventoryHandlerTests
             {
                 Assert.Equal("seat-a-1", seat.VenueSeatId);
                 Assert.Equal(ZoneA, seat.ZoneId);
-                Assert.Equal("A-1", seat.SeatNumber);
+                Assert.Equal("1", seat.Label);
+                Assert.Equal("A", seat.Row);
             });
         Assert.Equal(new EventInventorySnapshot(EventId, VenueId, 4), await context.Repository.GetInventorySnapshotAsync(EventId, CancellationToken.None));
         Assert.Equal(1, context.Cache.InvalidateCalls);
@@ -46,7 +47,7 @@ public class BuildEventInventoryHandlerTests
     {
         var @event = Event(version: 5, salesStartAtUtc: DateTime.UtcNow.AddDays(1), new EventZone(ZoneA, "A", 100));
         var oldSeat = EventSeat.CreateAvailable(EventId, "old-seat", ZoneA, "A-1");
-        var context = new Context(@event, Map(5, new VenueSeat("new-seat", ZoneA, "A-2")), oldSeat);
+        var context = new Context(@event, Map(5, new VenueSeat("new-seat", ZoneA, "2", "A")), oldSeat);
         context.Repository.SetInventorySnapshot(new(EventId, VenueId, 4));
 
         var status = await context.Handler.HandleAsync(EventId, CancellationToken.None);
@@ -62,7 +63,7 @@ public class BuildEventInventoryHandlerTests
     {
         var @event = Event(version: 5, salesStartAtUtc: DateTime.UtcNow.AddSeconds(-1), new EventZone(ZoneA, "A", 100));
         var oldSeat = EventSeat.CreateAvailable(EventId, "old-seat", ZoneA, "A-1");
-        var context = new Context(@event, Map(5, new VenueSeat("new-seat", ZoneA, "A-2")), oldSeat);
+        var context = new Context(@event, Map(5, new VenueSeat("new-seat", ZoneA, "2", "A")), oldSeat);
         context.Repository.SetInventorySnapshot(new(EventId, VenueId, 4));
 
         var status = await context.Handler.HandleAsync(EventId, CancellationToken.None);

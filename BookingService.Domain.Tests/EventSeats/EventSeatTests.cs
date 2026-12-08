@@ -6,9 +6,10 @@ namespace BookingService.Domain.Tests.EventSeats;
 public class EventSeatTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private const string VenueSeatId = "venue-seat-1";
-    private const string ZoneId = "zone-general";
-    private const string SeatNumber = "A-12";
+    private const string VenueSeatId = "seat_A-1";
+    private const string ZoneId = "zone_main";
+    private const string Label = "12";
+    private const string Row = "A";
     private static readonly DateTime SoldAt = new(2026, 9, 26, 18, 30, 0, DateTimeKind.Utc);
 
     private static PurchaseSession PurchaseHolding(EventSeat seat, string name = "Juan Perez", string email = "juan.perez@example.com")
@@ -21,20 +22,21 @@ public class EventSeatTests
     [Fact]
     public void CreateAvailable_builds_an_available_seat()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
 
         Assert.NotEqual(Guid.Empty, seat.Id);
         Assert.Equal(EventId, seat.EventId);
         Assert.Equal(VenueSeatId, seat.VenueSeatId);
         Assert.Equal(ZoneId, seat.ZoneId);
-        Assert.Equal(SeatNumber, seat.SeatNumber);
+        Assert.Equal(Label, seat.Label);
+        Assert.Equal(Row, seat.Row);
         Assert.Equal(EventSeatStatus.Available, seat.Status);
     }
 
     [Fact]
     public void Sell_marks_the_seat_as_sold_and_issues_a_ticket_to_the_purchase_buyer()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
 
         var ticket = seat.Sell(PurchaseHolding(seat), SoldAt);
 
@@ -49,7 +51,7 @@ public class EventSeatTests
     [Fact]
     public void Sold_ticket_has_a_valid_ticket_code()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
 
         var ticket = seat.Sell(PurchaseHolding(seat), SoldAt);
 
@@ -60,7 +62,7 @@ public class EventSeatTests
     [Fact]
     public void Sold_seat_cannot_be_sold_again()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
         seat.Sell(PurchaseHolding(seat), SoldAt);
 
         var exception = Assert.Throws<EventSeatAlreadySoldException>(() =>
@@ -74,8 +76,8 @@ public class EventSeatTests
     [Fact]
     public void Seat_cannot_be_sold_to_a_purchase_that_does_not_hold_it()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
-        var otherSeat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
+        var otherSeat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
 
         Assert.Throws<InvalidOperationException>(() => seat.Sell(PurchaseHolding(otherSeat), SoldAt));
 
@@ -85,12 +87,23 @@ public class EventSeatTests
     [Fact]
     public void Seat_cannot_be_sold_to_an_expired_purchase()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, SeatNumber);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, Label, Row);
         var purchase = PurchaseHolding(seat);
 
         var exception = Assert.Throws<PurchaseExpiredException>(() => seat.Sell(purchase, purchase.ExpiresAtUtc));
 
         Assert.Equal(purchase.Id, exception.PurchaseId);
         Assert.Equal(EventSeatStatus.Available, seat.Status);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("seat with spaces")]
+    [InlineData("seat/1")]
+    [InlineData("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-x")]
+    public void Venue_identifier_must_match_venue_service_pattern(string invalidIdentifier)
+    {
+        Assert.Throws<ArgumentException>(() => EventSeat.CreateAvailable(EventId, invalidIdentifier, ZoneId, Label));
+        Assert.Throws<ArgumentException>(() => EventSeat.CreateAvailable(EventId, VenueSeatId, invalidIdentifier, Label));
     }
 }

@@ -6,7 +6,8 @@ namespace BookingService.Infrastructure.Persistence;
 
 /// <summary>
 /// In-memory mock catalog of known events (SP-03 / APP-03).
-/// Pre-seeded with the agreed test event from contract negotiations.
+/// Pre-seeded with the agreed test event from contract negotiations, whose sales window stays open for decades
+/// so the in-memory fallback can always sell it.
 /// </summary>
 public class InMemoryEventCatalog : IEventCatalog
 {
@@ -19,9 +20,9 @@ public class InMemoryEventCatalog : IEventCatalog
         "The Rockers",
         Guid.Parse("22222222-2222-2222-2222-222222222222"),
         1,
-        DateTime.Parse("2026-11-20T20:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
+        DateTime.Parse("2099-11-20T20:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         DateTime.Parse("2026-09-01T00:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
-        DateTime.Parse("2026-11-20T19:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
+        DateTime.Parse("2099-11-20T19:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         [new EventZone(InMemoryDefaultInventory.DefaultZoneId, "General", 50_000)]);
 
     public InMemoryEventCatalog()
@@ -32,7 +33,7 @@ public class InMemoryEventCatalog : IEventCatalog
     public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
         Task.FromResult(_events.ContainsKey(eventId));
 
-    public Task<Event?> GetByIdAsync(Guid eventId, CancellationToken cancellationToken) =>
+    public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken) =>
         Task.FromResult(_events.GetValueOrDefault(eventId));
 
     public Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>

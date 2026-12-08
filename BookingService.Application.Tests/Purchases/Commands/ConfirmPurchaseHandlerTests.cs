@@ -15,7 +15,7 @@ namespace BookingService.Application.Tests.Purchases.Commands;
 public class ConfirmPurchaseHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private const string ZoneId = "zone-a";
+    private const string ZoneId = "zone_main";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromMinutes(10);
     private const string Token = "pay_tok_1";
 
@@ -34,6 +34,7 @@ public class ConfirmPurchaseHandlerTests
         Assert.Equal(["A-1", "A-2"], result.Purchase.Tickets.Select(ticket => ticket.SeatNumber));
         Assert.All(result.Purchase.Tickets, ticket =>
         {
+            Assert.Equal("A", ticket.Row);
             Assert.Equal("Juan Perez", ticket.HolderName);
             Assert.Equal("juan.perez@example.com", ticket.HolderEmail);
             Assert.Equal(EventId, ticket.EventId);
@@ -471,7 +472,7 @@ public class ConfirmPurchaseHandlerTests
     }
 
     private static EventSeat Seat(string number = "A-1") =>
-        EventSeat.CreateAvailable(EventId, Guid.NewGuid().ToString(), ZoneId, number);
+        EventSeat.CreateAvailable(EventId, $"seat-{Guid.NewGuid():N}", ZoneId, number, "A");
 
     private sealed class Context
     {

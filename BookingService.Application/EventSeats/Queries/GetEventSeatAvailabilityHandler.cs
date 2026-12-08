@@ -32,7 +32,8 @@ public sealed class GetEventSeatAvailabilityHandler
         GetEventSeatAvailabilityQuery query,
         CancellationToken cancellationToken)
     {
-        if (!await _eventCatalog.ExistsAsync(query.EventId, cancellationToken))
+        var @event = await _eventCatalog.FindAsync(query.EventId, cancellationToken);
+        if (@event is null)
         {
             return null;
         }
@@ -51,6 +52,15 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        return new EventSeatAvailability(eventSeat.Id, eventSeat.SeatNumber, status);
+        var zone = @event.ZoneOf(eventSeat.ZoneId);
+
+        return new EventSeatAvailability(
+            eventSeat.Id,
+            eventSeat.Label,
+            status,
+            eventSeat.Row,
+            eventSeat.ZoneId,
+            zone?.Name,
+            zone?.Price);
     }
 }

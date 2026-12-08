@@ -8,6 +8,7 @@ namespace BookingService.Api.Contracts;
 /// </summary>
 /// <param name="EventId">Unique identifier of the event.</param>
 /// <param name="SeatNumber">Designated seat number (e.g., 'A-1').</param>
+/// <param name="Row">Row label of the seat (e.g., 'A'); null for a seat outside a row.</param>
 /// <param name="FullName">Full name of the ticket holder.</param>
 /// <param name="Email">Email address associated with the purchase.</param>
 /// <param name="TicketCode">Unique ticket validation code (format: 'TK-{GUID:N}').</param>
@@ -15,6 +16,7 @@ namespace BookingService.Api.Contracts;
 public sealed record TicketDetailsResponse(
     Guid EventId,
     string SeatNumber,
+    string? Row,
     string FullName,
     string Email,
     string TicketCode,
@@ -24,6 +26,7 @@ public sealed record TicketDetailsResponse(
     public static TicketDetailsResponse From(IssuedTicket ticket) => new(
         ticket.EventId,
         ticket.SeatNumber,
+        ticket.Row,
         ticket.HolderName,
         ticket.HolderEmail,
         ticket.TicketCode,

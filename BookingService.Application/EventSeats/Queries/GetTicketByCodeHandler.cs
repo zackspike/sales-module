@@ -32,6 +32,6 @@ public sealed class GetTicketByCodeHandler
             return null;
         }
 
-        return IssuedTicket.From(sale, sale.Seat.SeatNumber);
+        return IssuedTicket.From(sale, sale.Seat.Label, sale.Seat.Row);
     }
 }

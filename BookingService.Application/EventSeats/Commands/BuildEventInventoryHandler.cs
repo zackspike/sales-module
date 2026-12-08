@@ -29,7 +29,7 @@ public sealed class BuildEventInventoryHandler
 
     public async Task<BuildEventInventoryStatus> HandleAsync(Guid eventId, CancellationToken cancellationToken)
     {
-        var @event = await _events.GetByIdAsync(eventId, cancellationToken);
+        var @event = await _events.FindAsync(eventId, cancellationToken);
         if (@event is null)
         {
             return BuildEventInventoryStatus.EventNotFound;

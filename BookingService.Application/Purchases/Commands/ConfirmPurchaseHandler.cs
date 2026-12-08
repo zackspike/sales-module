@@ -199,7 +199,7 @@ public sealed class ConfirmPurchaseHandler
         sale.Ticket.SoldAtUtc);
 
     private static IReadOnlyList<IssuedTicket> TicketsOf(IReadOnlyList<EventSeatSale> sales) =>
-        sales.Select(sale => IssuedTicket.From(sale, sale.Seat.SeatNumber)).ToList();
+        sales.Select(sale => IssuedTicket.From(sale, sale.Seat.Label, sale.Seat.Row)).ToList();
 
     /// <summary>
     /// Updates the session and the hot-path stores once the sale is durable. The sold seats leave the session

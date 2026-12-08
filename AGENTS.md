@@ -282,13 +282,16 @@ for the business model and use cases.
   depend on EventService being up, and `event_seats` keeps its FK to `events`. The copy
   holds only what Booking uses (name, artist, venue and seat map version, dates, sales
   window, priced zones) and EventService's `version`, which decides whether a message is
-  newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
-  never by a message; the window is stored but no use case enforces it yet.
+  newer; it is never edited locally. The event is on sale while
+  `sales_window.starts_at <= now < sales_window.ends_at`, by the clock, never by a message:
+  outside it, starting a purchase and holding a seat answer `409 SALES_NOT_OPEN` or
+  `SALES_CLOSED`. Listing stays readable, and a purchase started in time may still start the
+  payment and pay after the window closes, so a buyer never loses seats already held.
 - **Venue inventory snapshot:** each event's seats come from its pinned immutable map
   (`GET /venues/{venue_id}/map?version={venue_map_version}`), limited to zones priced by
-  the event. The inventory stores VenueService's string ids and a `row-label` snapshot
-  (or just `label` when no row exists) on `EventSeat`; a separate `VenueSeat` table
-  would duplicate static map data without helping the hot paths. The map is fetched
+  the event. The inventory stores VenueService's string ids, the seat `label`, and
+  optional `row` separately on `EventSeat`; a separate `VenueSeat` table would duplicate
+  static map data without helping the hot paths. The map is fetched
   asynchronously after event updates and by a periodic retrying worker, so VenueService
   outages delay only missing inventory. A changed venue or map version may replace the
   snapshot before sales start only while no seat has sold or ticketed. Reserve and

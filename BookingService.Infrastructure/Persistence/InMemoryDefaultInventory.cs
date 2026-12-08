@@ -12,7 +12,8 @@ public static class InMemoryDefaultInventory
         .Select(number => new VenueSeat(
             $"{number:D8}-0000-0000-0000-000000000000",
             DefaultZoneId,
-            $"A-{number}"))
+            number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "A"))
         .ToArray();
 
     public static VenueMap MapFor(Event @event) =>

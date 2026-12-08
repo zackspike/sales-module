@@ -135,7 +135,14 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
 
+// Not only in Development: nothing else applies migrations to the deployed database, and the hosted services
+// (outbox relay, events.lifecycle consumer) start after this and need the current schema. EF Core takes a
+// database lock while migrating, so concurrent replicas wait instead of racing. An unreachable database stops
+// the start, rather than serving on an old schema. Skipped in Testing, whose hosts fake an unreachable one.
+if (!app.Environment.IsEnvironment("Testing"))
+{
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetService<BookingDbContext>()?.Database.Migrate();
 }

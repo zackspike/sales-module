@@ -11,7 +11,7 @@ public class VenueServiceClientTests
     private static readonly Guid VenueId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     [Fact]
-    public async Task Map_request_sends_bearer_token_and_formats_seat_labels()
+    public async Task Map_request_sends_bearer_token_and_snapshots_seat_labels_and_rows()
     {
         var authHandler = new QueueHandler(_ => Task.FromResult(TokenResponse("token-a")));
         var venueHandler = new QueueHandler(_ => Task.FromResult(MapResponse(VenueId, 7)));
@@ -22,7 +22,8 @@ public class VenueServiceClientTests
         Assert.Equal("Bearer", venueHandler.AuthorizationSchemes.Single());
         Assert.Equal("token-a", venueHandler.AuthorizationTokens.Single());
         Assert.Equal($"/venues/{VenueId}/map?version=7", venueHandler.Paths.Single());
-        Assert.Equal(["A-12", "General"], map!.Seats.Select(seat => seat.SeatNumber));
+        Assert.Equal(["12", "General"], map!.Seats.Select(seat => seat.Label));
+        Assert.Equal(["A", null], map.Seats.Select(seat => seat.Row));
         Assert.Equal(["zone-a", "zone-b"], map.ZoneIds);
     }
 

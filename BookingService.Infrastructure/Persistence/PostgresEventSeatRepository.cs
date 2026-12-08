@@ -140,8 +140,8 @@ public sealed class PostgresEventSeatRepository : IEventSeatRepository
     private static FormattableString InsertBatch(IReadOnlyList<EventSeat> seats)
     {
         var sql = new StringBuilder(
-            "INSERT INTO event_seats (\"Id\", \"EventId\", \"VenueSeatId\", \"ZoneId\", \"SeatNumber\", \"Status\") VALUES ");
-        var values = new List<object?>(seats.Count * 6);
+            "INSERT INTO event_seats (\"Id\", \"EventId\", \"VenueSeatId\", \"ZoneId\", \"Label\", \"Row\", \"Status\") VALUES ");
+        var values = new List<object?>(seats.Count * 7);
         for (var index = 0; index < seats.Count; index++)
         {
             if (index > 0)
@@ -156,14 +156,16 @@ public sealed class PostgresEventSeatRepository : IEventSeatRepository
                 .Append('{').Append(firstParameter + 2).Append("}, ")
                 .Append('{').Append(firstParameter + 3).Append("}, ")
                 .Append('{').Append(firstParameter + 4).Append("}, ")
-                .Append('{').Append(firstParameter + 5).Append("})");
+                .Append('{').Append(firstParameter + 5).Append("}, ")
+                .Append('{').Append(firstParameter + 6).Append("})");
 
             var seat = seats[index];
             values.Add(seat.Id);
             values.Add(seat.EventId);
             values.Add(seat.VenueSeatId);
             values.Add(seat.ZoneId);
-            values.Add(seat.SeatNumber);
+            values.Add(seat.Label);
+            values.Add(seat.Row);
             values.Add(seat.Status.ToString());
         }
 

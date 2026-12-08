@@ -52,9 +52,9 @@ booking-service/
    docker compose up -d   # PostgreSQL on localhost:5433 and Redis on localhost:6381 (used by appsettings.Development.json), Kafka on localhost:9092
    dotnet run --project BookingService.Api
    ```
-   In Development the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
+   In every environment but `Testing` the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
    database starts empty; only the in-memory fallback preloads a dummy event (`11111111-1111-1111-1111-111111111111`,
-   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`).
+   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`), whose sales window stays open until 2099.
    To apply migrations manually instead: `dotnet tool restore && dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api`.
    Without `ConnectionStrings:DefaultConnection` it falls back to the in-memory store (data is lost on restart).
    Without `ConnectionStrings:Redis` seat reservations are kept in memory (not shared between instances) and nothing is cached.
@@ -76,7 +76,8 @@ booking-service/
    * `POST /startpayment` gets the Payment token; `POST /purchase/pay` (with `Idempotency-Key`) sells every held seat
      and captures the payment. The same key returns the same tickets.
    * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
-     `GET .../availability` reports `Reserved` for a locked seat.
+     each seat carries its `row`, `zoneId`, `zoneName` and `price` (EventService's unit: thousandths of a USD).
+     `GET .../availability` reports `Reserved` for a locked seat and the same seat fields.
 
    **Payment mock:** Development points `Payment:BaseUrl` to the WireMock container of `docker-compose.yml`
    (`http://localhost:3001/`). It answers `POST /init` and `PATCH /capture`, which Booking calls, and `PATCH /authorize`
@@ -159,7 +160,7 @@ deployment manifest.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI; every environment but `Testing` applies EF Core migrations on startup. |
 | `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |

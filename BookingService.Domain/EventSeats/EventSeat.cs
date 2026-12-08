@@ -1,5 +1,6 @@
 using BookingService.Domain.Purchases;
 using BookingService.Domain.Tickets;
+using BookingService.Domain.Venues;
 
 namespace BookingService.Domain.EventSeats;
 
@@ -9,26 +10,35 @@ public class EventSeat
     public Guid EventId { get; private set; }
     public string VenueSeatId { get; private set; } = string.Empty;
     public string ZoneId { get; private set; } = string.Empty;
-    public string SeatNumber { get; private set; } = string.Empty;
+    public string Label { get; private set; } = string.Empty;
+    public string? Row { get; private set; }
 
     /// <summary>
     /// Sale status of the seat. Temporary reservations are not part of it.
     /// </summary>
     public EventSeatStatus Status { get; private set; }
 
-    // Only CreateAvailable (and EF Core, through reflection) can build an event seat.
     private EventSeat()
     {
     }
 
     /// <summary>
-    /// Creates a new available event seat for the given event, venue seat and zone. The seat is initially available for purchase.
+    /// Creates a new available event seat with the venue map label and optional row snapshot.
     /// </summary>
-    public static EventSeat CreateAvailable(Guid eventId, string venueSeatId, string zoneId, string seatNumber)
+    public static EventSeat CreateAvailable(
+        Guid eventId,
+        string venueSeatId,
+        string zoneId,
+        string label,
+        string? row = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(venueSeatId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(zoneId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(seatNumber);
+        VenueIdentifier.Validate(venueSeatId, nameof(venueSeatId));
+        VenueIdentifier.Validate(zoneId, nameof(zoneId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        if (row is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(row);
+        }
 
         return new EventSeat
         {
@@ -36,7 +46,8 @@ public class EventSeat
             EventId = eventId,
             VenueSeatId = venueSeatId,
             ZoneId = zoneId,
-            SeatNumber = seatNumber,
+            Label = label,
+            Row = row,
             Status = EventSeatStatus.Available
         };
     }
