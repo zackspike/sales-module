@@ -278,8 +278,11 @@ for the business model and use cases.
   depend on EventService being up, and `event_seats` keeps its FK to `events`. The copy
   holds only what Booking uses (name, artist, venue and seat map version, dates, sales
   window, priced zones) and EventService's `version`, which decides whether a message is
-  newer; it is never edited locally. Sales open at `sales_window.starts_at` by the clock,
-  never by a message; the window is stored but no use case enforces it yet.
+  newer; it is never edited locally. The event is on sale while
+  `sales_window.starts_at <= now < sales_window.ends_at`, by the clock, never by a message:
+  outside it, starting a purchase and holding a seat answer `409 SALES_NOT_OPEN` or
+  `SALES_CLOSED`. Listing stays readable, and a purchase started in time may still start the
+  payment and pay after the window closes, so a buyer never loses seats already held.
 - **Open — VenueService integration:** there is no `VenueSeat` table (`VenueSeatId` and
   `ZoneId` are plain ids). The seats of an event are those of the pinned seat map
   (`GET /venues/{venue_id}/map?version={venue_map_version}`) whose `zone` is a zone's

@@ -215,6 +215,48 @@ public class HoldSeatHandlerTests
     }
 
     [Fact]
+    public async Task Before_the_sales_window_nothing_is_held()
+    {
+        var session = Session();
+        var seat = Seat();
+        var sessions = new FakePurchaseSessionStore(session);
+        var repository = new FakeEventSeatRepository(seat);
+        var locks = new FakeEventSeatLockStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddDays(1)));
+
+        var result = await Handler(sessions, repository, locks, catalog: catalog)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(HoldSeatStatus.SalesNotOpen, result.Status);
+        Assert.Empty(repository.RequestedIds);
+        Assert.Empty(locks.Holders);
+        Assert.Empty(session.HeldEventSeatIds);
+        Assert.Equal(0, sessions.SaveCalls);
+    }
+
+    [Fact]
+    public async Task After_the_sales_window_nothing_is_held_even_for_a_session_opened_in_time()
+    {
+        var session = Session();
+        var seat = Seat();
+        var sessions = new FakePurchaseSessionStore(session);
+        var repository = new FakeEventSeatRepository(seat);
+        var locks = new FakeEventSeatLockStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddSeconds(-1)));
+
+        var result = await Handler(sessions, repository, locks, catalog: catalog)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(HoldSeatStatus.SalesClosed, result.Status);
+        Assert.Empty(repository.RequestedIds);
+        Assert.Empty(locks.Holders);
+        Assert.Empty(session.HeldEventSeatIds);
+        Assert.Equal(0, sessions.SaveCalls);
+    }
+
+    [Fact]
     public async Task Sold_seat_is_rejected()
     {
         var session = Session();
