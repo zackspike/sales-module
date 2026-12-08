@@ -6,7 +6,7 @@ using StackExchange.Redis;
 namespace BookingService.Infrastructure.Caching;
 
 /// <summary>
-/// Event seats of an event and their stored status, cached in Redis as JSON under <c>booking:event:{eventId}:seats</c>.
+/// Event seats of an event and their stored status, cached in Redis as JSON under <c>booking:event:{eventId}:seats:v2</c>.
 /// The short TTL bounds how long a stale copy (e.g. rebuilt while a sale was committing) can live;
 /// reservations and purchases always re-check the repository.
 /// </summary>

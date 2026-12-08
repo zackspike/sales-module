@@ -35,6 +35,7 @@ public class ConfirmPurchaseHandlerTests
         Assert.Equal(["A-1", "A-2"], result.Purchase.Tickets.Select(ticket => ticket.SeatNumber));
         Assert.All(result.Purchase.Tickets, ticket =>
         {
+            Assert.Equal("A", ticket.Row);
             Assert.Equal("Juan Perez", ticket.HolderName);
             Assert.Equal("juan.perez@example.com", ticket.HolderEmail);
             Assert.Equal(EventId, ticket.EventId);

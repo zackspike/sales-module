@@ -30,6 +30,7 @@ public class HoldSeatHandlerTests
 
         Assert.Equal(HoldSeatStatus.Held, result.Status);
         Assert.Equal("A-1", result.Seat!.SeatNumber);
+        Assert.Equal("A", result.Seat.Row);
         Assert.Equal(seat.Id, result.Seat.EventSeatId);
         Assert.Equal(EventId, result.Seat.EventId);
 

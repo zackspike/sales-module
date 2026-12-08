@@ -43,7 +43,8 @@ public sealed class GetEventSeatsHandler
         var eventSeats = await _eventSeatsCache.GetAsync(query.EventId, cancellationToken);
         if (eventSeats is null)
         {
-            if (!await _eventCatalog.ExistsAsync(query.EventId, cancellationToken))
+            var @event = await _eventCatalog.FindAsync(query.EventId, cancellationToken);
+            if (@event is null)
             {
                 return null;
             }
@@ -55,7 +56,19 @@ public sealed class GetEventSeatsHandler
                 .ToDictionary(vs => vs.Id);
 
             eventSeats = stored
-                .Select(es => new EventSeatAvailability(es.Id, SeatNumberOf(es, venueSeats), StoredStatusOf(es)))
+                .Select(es =>
+                {
+                    var (seatNumber, row) = SeatOf(es, venueSeats);
+                    var zone = @event.ZoneOf(es.ZoneId);
+                    return new EventSeatAvailability(
+                        es.Id,
+                        seatNumber,
+                        StoredStatusOf(es),
+                        row,
+                        es.ZoneId,
+                        zone?.Name,
+                        zone?.Price);
+                })
                 .OrderBy(es => es.SeatNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             await _eventSeatsCache.SetAsync(query.EventId, eventSeats, cancellationToken);
@@ -76,15 +89,21 @@ public sealed class GetEventSeatsHandler
         _ => EventSeatAvailabilityStatus.Available
     };
 
-    private static string SeatNumberOf(EventSeat seat, IReadOnlyDictionary<string, VenueSeat> venueSeats)
+    /// <summary>
+    /// The seat's label and row. Seats built from the map carry both; seats saved before the venue
+    /// identifiers became strings carry neither, so both come from the venue catalog.
+    /// </summary>
+    private static (string SeatNumber, string? Row) SeatOf(
+        EventSeat seat,
+        IReadOnlyDictionary<string, VenueSeat> venueSeats)
     {
         if (seat.Label is { } label)
         {
-            return label;
+            return (label, seat.Row);
         }
 
         return venueSeats.TryGetValue(seat.VenueSeatId, out var venueSeat)
-            ? venueSeat.Label
+            ? (venueSeat.Label, venueSeat.Row)
             : throw new InvalidOperationException(
                 $"Event seat {seat.Id} references venue seat {seat.VenueSeatId}, which is not in the catalog.");
     }

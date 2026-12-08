@@ -9,6 +9,9 @@ namespace BookingService.Application.Tests.EventSeats.Fakes;
 /// </summary>
 public sealed class FakeEventCatalog : IEventCatalog
 {
+    /// <summary>Zone of the events built by <see cref="WithSalesWindow"/>; the tests' seats use it.</summary>
+    public const string DefaultZoneId = "zone_main";
+
     private readonly Dictionary<Guid, Event> _events;
 
     public FakeEventCatalog(params Guid[] eventIds)
@@ -48,7 +51,7 @@ public sealed class FakeEventCatalog : IEventCatalog
             salesEndAtUtc.AddHours(1),
             salesStartAtUtc,
             salesEndAtUtc,
-            [new EventZone("zone-a", "General", 50_000)]);
+            [new EventZone(DefaultZoneId, "General", 50_000)]);
 
     /// <summary>An event whose sales window opened a day before <paramref name="nowUtc"/> and closes a day after.</summary>
     public static Event OnSale(Guid eventId, DateTime nowUtc) =>

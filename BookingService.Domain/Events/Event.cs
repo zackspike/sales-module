@@ -34,4 +34,11 @@ public sealed record Event(
 
         return nowUtc < SalesEndAtUtc ? EventSalesState.Open : EventSalesState.Closed;
     }
+
+    /// <summary>
+    /// The priced zone whose <see cref="EventZone.VenueZoneId"/> is <paramref name="venueZoneId"/> (ordinal, as
+    /// VenueService's ids are), or null when none is: a seat saved before the venue ids became strings matches no zone.
+    /// </summary>
+    public EventZone? ZoneOf(string venueZoneId) =>
+        Zones.FirstOrDefault(zone => string.Equals(zone.VenueZoneId, venueZoneId, StringComparison.Ordinal));
 }

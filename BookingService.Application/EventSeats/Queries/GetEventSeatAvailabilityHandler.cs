@@ -35,7 +35,8 @@ public sealed class GetEventSeatAvailabilityHandler
         GetEventSeatAvailabilityQuery query,
         CancellationToken cancellationToken)
     {
-        if (!await _eventCatalog.ExistsAsync(query.EventId, cancellationToken))
+        var @event = await _eventCatalog.FindAsync(query.EventId, cancellationToken);
+        if (@event is null)
         {
             return null;
         }
@@ -47,12 +48,14 @@ public sealed class GetEventSeatAvailabilityHandler
         }
 
         var seatNumber = eventSeat.Label;
+        var row = eventSeat.Row;
         if (seatNumber is null)
         {
             var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
                 ?? throw new InvalidOperationException(
                     $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
             seatNumber = venueSeat.Label;
+            row = venueSeat.Row;
         }
 
         var status = eventSeat.Status switch
@@ -63,6 +66,15 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        return new EventSeatAvailability(eventSeat.Id, seatNumber, status);
+        var zone = @event.ZoneOf(eventSeat.ZoneId);
+
+        return new EventSeatAvailability(
+            eventSeat.Id,
+            seatNumber,
+            status,
+            row,
+            eventSeat.ZoneId,
+            zone?.Name,
+            zone?.Price);
     }
 }

@@ -1,6 +1,7 @@
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.EventSeats.ReadModels;
 using BookingService.Application.Tests.EventSeats.Fakes;
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Venues;
 
@@ -34,7 +35,61 @@ public class GetEventSeatsHandlerTests
             new FakeEventSeatRepository(seat),
             new FakeVenueSeatCatalog()).HandleAsync(new(EventId), CancellationToken.None);
 
-        Assert.Equal("A-1 label", Assert.Single(result!).SeatNumber);
+        var listed = Assert.Single(result!);
+        Assert.Equal("A-1 label", listed.SeatNumber);
+        Assert.Equal("A", listed.Row);
+    }
+
+    [Fact]
+    public async Task Row_and_zone_come_from_the_stored_seat_and_the_event_zone()
+    {
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatA1, ZoneId, "12", "A");
+
+        var result = await Handler(
+            new FakeEventSeatRepository(seat),
+            new FakeVenueSeatCatalog()).HandleAsync(new(EventId), CancellationToken.None);
+
+        var listed = Assert.Single(result!);
+        Assert.Equal("12", listed.SeatNumber);
+        Assert.Equal("A", listed.Row);
+        Assert.Equal(ZoneId, listed.ZoneId);
+        Assert.Equal("General", listed.ZoneName);
+        Assert.Equal(50_000, listed.Price);
+    }
+
+    [Fact]
+    public async Task Row_is_null_for_a_seat_outside_a_row()
+    {
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatA1, ZoneId, "12", row: null);
+
+        var result = await Handler(
+            new FakeEventSeatRepository(seat),
+            new FakeVenueSeatCatalog()).HandleAsync(new(EventId), CancellationToken.None);
+
+        var listed = Assert.Single(result!);
+        Assert.Equal("12", listed.SeatNumber);
+        Assert.Null(listed.Row);
+    }
+
+    [Fact]
+    public async Task Seat_without_a_matching_event_zone_has_no_zone_name_or_price()
+    {
+        var seat = Seat("A-1");
+        var catalog = new FakeEventCatalog(EventId).With(
+            FakeEventCatalog.OnSale(EventId, DateTime.UtcNow) with
+            {
+                Zones = [new EventZone("another-zone", "Other", 99_900)]
+            });
+
+        var result = await Handler(
+            new FakeEventSeatRepository(seat),
+            VenueCatalog(seat),
+            catalog: catalog).HandleAsync(new(EventId), CancellationToken.None);
+
+        var listed = Assert.Single(result!);
+        Assert.Equal(ZoneId, listed.ZoneId);
+        Assert.Null(listed.ZoneName);
+        Assert.Null(listed.Price);
     }
 
     [Fact]
@@ -53,9 +108,9 @@ public class GetEventSeatsHandlerTests
         Assert.NotNull(result);
         Assert.Equal(
             [
-                new EventSeatAvailability(free.Id, "A-1", EventSeatAvailabilityStatus.Available),
-                new EventSeatAvailability(locked.Id, "a-2", EventSeatAvailabilityStatus.Reserved),
-                new EventSeatAvailability(sold.Id, "B-1", EventSeatAvailabilityStatus.Sold)
+                new EventSeatAvailability(free.Id, "A-1", EventSeatAvailabilityStatus.Available, "row-a", ZoneId, "General", 50_000),
+                new EventSeatAvailability(locked.Id, "a-2", EventSeatAvailabilityStatus.Reserved, "row-a", ZoneId, "General", 50_000),
+                new EventSeatAvailability(sold.Id, "B-1", EventSeatAvailabilityStatus.Sold, "row-a", ZoneId, "General", 50_000)
             ],
             result);
     }
@@ -65,7 +120,8 @@ public class GetEventSeatsHandlerTests
     {
         var seat = Seat("A-1");
         var cache = new FakeEventSeatsCache();
-        cache.Values[EventId] = [new EventSeatAvailability(seat.Id, "A-1", EventSeatAvailabilityStatus.Available)];
+        cache.Values[EventId] =
+            [new EventSeatAvailability(seat.Id, "A-1", EventSeatAvailabilityStatus.Available, "row-a", ZoneId, "General", 50_000)];
         var locks = new FakeEventSeatLockStore();
         locks.TryAcquire(seat.Id, "buyer", TimeSpan.FromMinutes(10));
         var repository = new FakeEventSeatRepository(seat);
