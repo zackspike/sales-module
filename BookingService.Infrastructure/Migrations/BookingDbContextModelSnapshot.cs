@@ -32,10 +32,12 @@ namespace BookingService.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Label")
-                        .HasColumnType("text");
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("Row")
-                        .HasColumnType("text");
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -44,11 +46,13 @@ namespace BookingService.Infrastructure.Migrations
 
                     b.Property<string>("VenueSeatId")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("ZoneId")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()

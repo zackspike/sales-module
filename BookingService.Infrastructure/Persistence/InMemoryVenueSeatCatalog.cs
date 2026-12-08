@@ -13,7 +13,7 @@ public sealed class InMemoryVenueSeatCatalog : IVenueSeatCatalog
     /// <summary>
     /// Zone that owns the default event's 50 venue seats.
     /// </summary>
-    public const string DefaultZoneId = "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA";
+    public const string DefaultZoneId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
     private readonly Dictionary<string, VenueSeat> _venueSeats = new(StringComparer.Ordinal);
 

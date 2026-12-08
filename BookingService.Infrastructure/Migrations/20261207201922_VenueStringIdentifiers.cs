@@ -13,24 +13,30 @@ public partial class VenueStringIdentifiers : Migration
     {
         migrationBuilder.Sql("""
             ALTER TABLE "event_seats"
-                ALTER COLUMN "VenueSeatId" TYPE text USING "VenueSeatId"::text,
-                ALTER COLUMN "ZoneId" TYPE text USING "ZoneId"::text;
+                ALTER COLUMN "VenueSeatId" TYPE character varying(64) USING "VenueSeatId"::text,
+                ALTER COLUMN "ZoneId" TYPE character varying(64) USING "ZoneId"::text;
             """);
 
         migrationBuilder.AddColumn<string>(
             name: "Label",
             table: "event_seats",
-            type: "text",
+            type: "character varying(32)",
+            maxLength: 32,
             nullable: true);
 
         migrationBuilder.AddColumn<string>(
             name: "Row",
             table: "event_seats",
-            type: "text",
+            type: "character varying(32)",
+            maxLength: 32,
             nullable: true);
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Only reversible while every id is still a UUID: once VenueService's string ids (such as <c>seat_A-1</c>) are
+    /// stored, the cast back to <c>uuid</c> fails and the rollback stops without changing anything.
+    /// </remarks>
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropColumn(

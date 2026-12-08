@@ -16,7 +16,7 @@ public class EventInventoryFactoryTests
         [
             new("seat-1", zoneA, "A-1", "A"),
             new("seat_2", zoneA, "A-2", "A"),
-            new("seat3", zoneB, "B-1", "B")
+            new("seat3", zoneB, "B-1", null) // outside a row, as VenueService's map allows
         ];
 
         var eventSeats = EventInventoryFactory.GenerateEventSeats(EventId, venueSeats);
