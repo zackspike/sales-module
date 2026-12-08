@@ -1,6 +1,5 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.ReadModels;
-using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Venues;
 
@@ -60,7 +59,7 @@ public sealed class GetEventSeatsHandler
                 .Select(es =>
                 {
                     var (seatNumber, row) = SeatOf(es, venueSeats);
-                    var zone = ZoneOf(@event, es.ZoneId);
+                    var zone = @event.ZoneOf(es.ZoneId);
                     return new EventSeatAvailability(
                         es.Id,
                         seatNumber,
@@ -108,11 +107,4 @@ public sealed class GetEventSeatsHandler
             : throw new InvalidOperationException(
                 $"Event seat {seat.Id} references venue seat {seat.VenueSeatId}, which is not in the catalog.");
     }
-
-    /// <summary>
-    /// The event's priced zone that owns <paramref name="zoneId"/>, or null for a seat saved before the venue
-    /// identifiers became strings (its id matches none of the event's zones).
-    /// </summary>
-    private static EventZone? ZoneOf(Event @event, string zoneId) =>
-        @event.Zones.FirstOrDefault(zone => string.Equals(zone.VenueZoneId, zoneId, StringComparison.Ordinal));
 }

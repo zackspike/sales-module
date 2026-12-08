@@ -48,4 +48,18 @@ public class EventTests
     {
         Assert.Equal(EventSalesState.Closed, OnSaleInDecember.SalesStateAt(SalesEnd.AddDays(1)));
     }
+
+    [Fact]
+    public void A_seat_zone_is_priced_by_the_event_zone_with_the_same_id()
+    {
+        Assert.Equal(new EventZone("zone-a", "General", 50_000), OnSaleInDecember.ZoneOf("zone-a"));
+    }
+
+    [Theory]
+    [InlineData("zone-b")]
+    [InlineData("ZONE-A")] // VenueService's ids are compared as they are.
+    public void A_seat_zone_without_a_matching_event_zone_has_no_price(string venueZoneId)
+    {
+        Assert.Null(OnSaleInDecember.ZoneOf(venueZoneId));
+    }
 }

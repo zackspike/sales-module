@@ -1,6 +1,5 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.ReadModels;
-using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 
 namespace BookingService.Application.EventSeats.Queries;
@@ -67,7 +66,7 @@ public sealed class GetEventSeatAvailabilityHandler
                 : EventSeatAvailabilityStatus.Available
         };
 
-        var zone = ZoneOf(@event, eventSeat.ZoneId);
+        var zone = @event.ZoneOf(eventSeat.ZoneId);
 
         return new EventSeatAvailability(
             eventSeat.Id,
@@ -78,11 +77,4 @@ public sealed class GetEventSeatAvailabilityHandler
             zone?.Name,
             zone?.Price);
     }
-
-    /// <summary>
-    /// The event's priced zone that owns <paramref name="zoneId"/>, or null for a seat saved before the venue
-    /// identifiers became strings (its id matches none of the event's zones).
-    /// </summary>
-    private static EventZone? ZoneOf(Event @event, string zoneId) =>
-        @event.Zones.FirstOrDefault(zone => string.Equals(zone.VenueZoneId, zoneId, StringComparison.Ordinal));
 }
