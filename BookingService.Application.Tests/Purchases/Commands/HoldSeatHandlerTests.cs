@@ -12,7 +12,7 @@ public class HoldSeatHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid OtherEventId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private const string ZoneId = "zone_main";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromMinutes(10);
 
     [Fact]
@@ -334,9 +334,9 @@ public class HoldSeatHandlerTests
     }
 
     private static EventSeat Seat(Guid? eventId = null) =>
-        EventSeat.CreateAvailable(eventId ?? EventId, Guid.NewGuid(), ZoneId);
+        EventSeat.CreateAvailable(eventId ?? EventId, $"seat-{Guid.NewGuid():N}", ZoneId);
 
     // Seat numbers follow the order the seats were given to the repository: the first one is A-1.
     private static FakeVenueSeatCatalog VenueCatalogOf(IReadOnlyCollection<EventSeat> seats) =>
-        new(seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}")).ToArray());
+        new(seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}", "A")).ToArray());
 }

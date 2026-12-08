@@ -11,12 +11,12 @@ public interface IVenueSeatCatalog
     /// <summary>
     /// Returns the venue seat with the given id, or null if it does not exist.
     /// </summary>
-    Task<VenueSeat?> GetByIdAsync(Guid venueSeatId, CancellationToken cancellationToken);
+    Task<VenueSeat?> GetByIdAsync(string venueSeatId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns the venue seats with the given ids. If a seat does not exist, it is not included in the result.
     /// </summary>
     Task<IReadOnlyCollection<VenueSeat>> GetByIdsAsync(
-        IReadOnlyCollection<Guid> venueSeatIds,
+        IReadOnlyCollection<string> venueSeatIds,
         CancellationToken cancellationToken);
 }

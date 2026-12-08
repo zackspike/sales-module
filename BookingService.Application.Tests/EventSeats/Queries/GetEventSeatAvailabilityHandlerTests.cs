@@ -9,8 +9,8 @@ namespace BookingService.Application.Tests.EventSeats.Queries;
 public class GetEventSeatAvailabilityHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ZoneId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid VenueSeatId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private const string ZoneId = "zone_main";
+    private const string VenueSeatId = "seat_A-1";
 
     [Theory]
     [InlineData(false, false, EventSeatAvailabilityStatus.Available)]
@@ -63,7 +63,7 @@ public class GetEventSeatAvailabilityHandlerTests
     [Fact]
     public async Task Missing_venue_seat_throws()
     {
-        var seat = EventSeat.CreateAvailable(EventId, Guid.NewGuid(), ZoneId);
+        var seat = EventSeat.CreateAvailable(EventId, "missing-seat", ZoneId);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => new GetEventSeatAvailabilityHandler(
             new FakeEventSeatRepository(seat),
@@ -81,5 +81,5 @@ public class GetEventSeatAvailabilityHandlerTests
             new FakeEventSeatRepository(seat),
             new FakeEventCatalog(EventId),
             locks,
-            new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1")));
+            new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1", "A")));
 }

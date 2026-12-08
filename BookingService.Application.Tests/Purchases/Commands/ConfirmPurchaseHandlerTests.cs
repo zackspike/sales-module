@@ -16,7 +16,7 @@ namespace BookingService.Application.Tests.Purchases.Commands;
 public class ConfirmPurchaseHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private const string ZoneId = "zone_main";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromMinutes(10);
     private const string Token = "pay_tok_1";
 
@@ -87,7 +87,7 @@ public class ConfirmPurchaseHandlerTests
         // The seat numbers are resolved once inside the transaction and reused: a second lookup after the
         // commit could turn a paid purchase into an error.
         var seat = Seat();
-        var catalog = new CountingVenueSeatCatalog(new VenueSeat(seat.VenueSeatId, ZoneId, "A-1")) { FailAfterCalls = 1 };
+        var catalog = new CountingVenueSeatCatalog(new VenueSeat(seat.VenueSeatId, ZoneId, "A-1", "A")) { FailAfterCalls = 1 };
         var context = new Context([seat], catalog);
         var session = context.SessionHolding(seat);
 
@@ -490,7 +490,7 @@ public class ConfirmPurchaseHandlerTests
         Assert.DoesNotContain(spans.SelectMany(span => span.Tags), tag => tag.Value == session.Id.ToString());
     }
 
-    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, Guid.NewGuid(), ZoneId);
+    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, $"seat-{Guid.NewGuid():N}", ZoneId);
 
     private sealed class Context
     {
@@ -500,7 +500,7 @@ public class ConfirmPurchaseHandlerTests
         {
             // Seat numbers follow the order the seats were given: the first one is A-1.
             _venueCatalog = venueCatalog ?? new FakeVenueSeatCatalog(
-                seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}")).ToArray());
+                seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}", "A")).ToArray());
             Sales = new FakePurchaseSaleRepository(Outbox, seats.ToArray());
         }
 

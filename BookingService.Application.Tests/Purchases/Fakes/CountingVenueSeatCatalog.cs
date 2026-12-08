@@ -9,18 +9,18 @@ namespace BookingService.Application.Tests.Purchases.Fakes;
 /// </summary>
 public sealed class CountingVenueSeatCatalog(params VenueSeat[] venueSeats) : IVenueSeatCatalog
 {
-    private readonly Dictionary<Guid, VenueSeat> _venueSeats = venueSeats.ToDictionary(seat => seat.Id);
+    private readonly Dictionary<string, VenueSeat> _venueSeats = venueSeats.ToDictionary(seat => seat.Id, StringComparer.Ordinal);
 
     public int GetByIdsCalls { get; private set; }
 
     /// <summary>Lookups after this many batch calls throw; null never fails.</summary>
     public int? FailAfterCalls { get; init; }
 
-    public Task<VenueSeat?> GetByIdAsync(Guid venueSeatId, CancellationToken cancellationToken) =>
+    public Task<VenueSeat?> GetByIdAsync(string venueSeatId, CancellationToken cancellationToken) =>
         Task.FromResult(_venueSeats.GetValueOrDefault(venueSeatId));
 
     public Task<IReadOnlyCollection<VenueSeat>> GetByIdsAsync(
-        IReadOnlyCollection<Guid> venueSeatIds,
+        IReadOnlyCollection<string> venueSeatIds,
         CancellationToken cancellationToken)
     {
         GetByIdsCalls++;

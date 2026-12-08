@@ -76,9 +76,16 @@ public sealed class GetEventSeatsHandler
         _ => EventSeatAvailabilityStatus.Available
     };
 
-    private static string SeatNumberOf(EventSeat seat, IReadOnlyDictionary<Guid, VenueSeat> venueSeats) =>
-        venueSeats.TryGetValue(seat.VenueSeatId, out var venueSeat)
-            ? venueSeat.SeatNumber
+    private static string SeatNumberOf(EventSeat seat, IReadOnlyDictionary<string, VenueSeat> venueSeats)
+    {
+        if (seat.Label is { } label)
+        {
+            return label;
+        }
+
+        return venueSeats.TryGetValue(seat.VenueSeatId, out var venueSeat)
+            ? venueSeat.Label
             : throw new InvalidOperationException(
                 $"Event seat {seat.Id} references venue seat {seat.VenueSeatId}, which is not in the catalog.");
+    }
 }

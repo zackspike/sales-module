@@ -9,11 +9,11 @@ namespace BookingService.Application.Tests.EventSeats.Queries;
 public class GetEventSeatsHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    private static readonly Guid ZoneId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid VenueSeatA1 = Guid.Parse("33333333-3333-3333-3333-333333333333");
-    private static readonly Guid VenueSeatA2 = Guid.Parse("44444444-4444-4444-4444-444444444444");
-    private static readonly Guid VenueSeatA10 = Guid.Parse("55555555-5555-5555-5555-555555555555");
-    private static readonly Guid VenueSeatB1 = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private const string ZoneId = "zone_main";
+    private const string VenueSeatA1 = "seat_A1";
+    private const string VenueSeatA2 = "seat_A2";
+    private const string VenueSeatA10 = "seat_A10";
+    private const string VenueSeatB1 = "seat_B1";
 
     [Fact]
     public async Task Returns_all_seats_sorted_ordinal_ignore_case()
@@ -24,6 +24,17 @@ public class GetEventSeatsHandlerTests
 
         Assert.NotNull(result);
         Assert.Equal(["A-10", "a-2", "B-1"], result.Select(seat => seat.SeatNumber));
+    }
+
+    [Fact]
+    public async Task Stored_label_remains_the_external_seat_number_for_string_venue_ids()
+    {
+        var seat = EventSeat.CreateAvailable(EventId, "seat_A-1", "zone_main", "A-1 label", "A");
+        var result = await Handler(
+            new FakeEventSeatRepository(seat),
+            new FakeVenueSeatCatalog()).HandleAsync(new(EventId), CancellationToken.None);
+
+        Assert.Equal("A-1 label", Assert.Single(result!).SeatNumber);
     }
 
     [Fact]
@@ -154,7 +165,7 @@ public class GetEventSeatsHandlerTests
     }
 
     private static FakeVenueSeatCatalog VenueCatalog(params EventSeat[] seats) =>
-        new(seats.Select(seat => new VenueSeat(seat.VenueSeatId, ZoneId, SeatNumber(seat))).ToArray());
+        new(seats.Select(seat => new VenueSeat(seat.VenueSeatId, ZoneId, SeatNumber(seat), "row-a")).ToArray());
 
     private static string SeatNumber(EventSeat seat) => seat.VenueSeatId switch
     {

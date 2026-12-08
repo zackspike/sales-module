@@ -13,9 +13,9 @@ public sealed class InMemoryVenueSeatCatalog : IVenueSeatCatalog
     /// <summary>
     /// Zone that owns the default event's 50 venue seats.
     /// </summary>
-    public static readonly Guid DefaultZoneId = Guid.Parse("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA");
+    public const string DefaultZoneId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
-    private readonly Dictionary<Guid, VenueSeat> _venueSeats = new();
+    private readonly Dictionary<string, VenueSeat> _venueSeats = new(StringComparer.Ordinal);
 
     public InMemoryVenueSeatCatalog()
     {
@@ -31,16 +31,17 @@ public sealed class InMemoryVenueSeatCatalog : IVenueSeatCatalog
     /// </summary>
     public static IReadOnlyList<VenueSeat> DefaultVenueSeats { get; } = Enumerable.Range(1, 50)
         .Select(n => new VenueSeat(
-            Guid.Parse($"{n:D8}-0000-0000-0000-000000000000"),
+            $"{n:D8}-0000-0000-0000-000000000000",
             DefaultZoneId,
-            $"A-{n}"))
+            $"A-{n}",
+            "A"))
         .ToList();
 
-    public Task<VenueSeat?> GetByIdAsync(Guid venueSeatId, CancellationToken cancellationToken) =>
+    public Task<VenueSeat?> GetByIdAsync(string venueSeatId, CancellationToken cancellationToken) =>
         Task.FromResult(_venueSeats.TryGetValue(venueSeatId, out var venueSeat) ? venueSeat : null);
 
     public Task<IReadOnlyCollection<VenueSeat>> GetByIdsAsync(
-        IReadOnlyCollection<Guid> venueSeatIds,
+        IReadOnlyCollection<string> venueSeatIds,
         CancellationToken cancellationToken)
     {
         if (venueSeatIds.Count == 0)

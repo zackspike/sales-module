@@ -15,7 +15,7 @@ public static class EventInventoryFactory
 
         foreach (var venueSeat in venueSeats)
         {
-            var eventSeat = EventSeat.CreateAvailable(eventId, venueSeat.Id, venueSeat.ZoneId);
+            var eventSeat = EventSeat.CreateAvailable(eventId, venueSeat.Id, venueSeat.ZoneId, venueSeat.Label, venueSeat.Row);
             eventSeats.Add(eventSeat);
         }
 
