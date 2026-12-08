@@ -7,15 +7,18 @@ namespace BookingService.Domain.Venues;
 public sealed record VenueSeat
 {
     public string Id { get; }
-    public string ZoneId { get; }
+    public string? ZoneId { get; }
     public string Label { get; }
     /// <summary>Row label, e.g. "A"; null for a seat outside a row, as VenueService's map allows.</summary>
     public string? Row { get; }
-
-    public VenueSeat(string id, string zoneId, string label, string? row)
+    public VenueSeat(string id, string? zoneId, string label, string? row)
     {
         VenueIdentifier.Validate(id, nameof(id));
-        VenueIdentifier.Validate(zoneId, nameof(zoneId));
+        if (zoneId is not null)
+        {
+            VenueIdentifier.Validate(zoneId, nameof(zoneId));
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         if (row is not null)
         {

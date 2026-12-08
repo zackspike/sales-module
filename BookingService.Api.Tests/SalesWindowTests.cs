@@ -142,5 +142,8 @@ public sealed class SalesWindowTests
 
         public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken) =>
             Task.FromResult(_events.GetValueOrDefault(eventId));
+
+        public Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyCollection<Event>>(_events.Values.ToArray());
     }
 }

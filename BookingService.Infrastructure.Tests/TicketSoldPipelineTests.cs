@@ -215,7 +215,6 @@ public sealed class TicketSoldPipelineTests : IClassFixture<KafkaFixture>, IAsyn
         var handler = new ConfirmPurchaseHandler(
             _sessions,
             new PostgresPurchaseSaleRepository(db),
-            new InMemoryVenueSeatCatalog(),
             new InMemorySeatLockStore(),
             new NoCache(),
             new PostgresTicketSoldOutbox(db),

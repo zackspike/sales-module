@@ -8,9 +8,9 @@ public class EventSeat
 {
     public Guid Id { get; private set; }
     public Guid EventId { get; private set; }
-    public string VenueSeatId { get; private set; } = string.Empty; // The physical seat associated. Value owned by VenueService.
-    public string ZoneId { get; private set; } = string.Empty; // The zone of the seat for a specific event. Value owned by VenueService.
-    public string? Label { get; private set; }
+    public string VenueSeatId { get; private set; } = string.Empty;
+    public string ZoneId { get; private set; } = string.Empty;
+    public string Label { get; private set; } = string.Empty;
     public string? Row { get; private set; }
 
     /// <summary>
@@ -18,23 +18,27 @@ public class EventSeat
     /// </summary>
     public EventSeatStatus Status { get; private set; }
 
-    // Only CreateAvailable (and EF Core, through reflection) can build an event seat.
     private EventSeat()
     {
     }
 
     /// <summary>
-    /// Creates a new available event seat for the given event, venue seat and zone. The seat is initially available for purchase.
+    /// Creates a new available event seat with the venue map label and optional row snapshot.
     /// </summary>
     public static EventSeat CreateAvailable(
         Guid eventId,
         string venueSeatId,
         string zoneId,
-        string? label = null,
+        string label,
         string? row = null)
     {
         VenueIdentifier.Validate(venueSeatId, nameof(venueSeatId));
         VenueIdentifier.Validate(zoneId, nameof(zoneId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        if (row is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(row);
+        }
 
         return new EventSeat
         {

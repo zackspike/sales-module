@@ -1,7 +1,6 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.ReadModels;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.EventSeats.Queries;
 
@@ -16,20 +15,17 @@ public sealed class GetEventSeatsHandler
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly IEventSeatsCache _eventSeatsCache;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
 
     public GetEventSeatsHandler(
         IEventSeatRepository eventSeatRepository,
         IEventCatalog eventCatalog,
         IEventSeatsCache eventSeatsCache,
-        IEventSeatLockStore eventSeatLockStore,
-        IVenueSeatCatalog venueSeatCatalog)
+        IEventSeatLockStore eventSeatLockStore)
     {
         _eventSeatRepository = eventSeatRepository;
         _eventCatalog = eventCatalog;
         _eventSeatsCache = eventSeatsCache;
         _eventSeatLocks = eventSeatLockStore;
-        _venueSeatCatalog = venueSeatCatalog;
     }
 
     /// <summary>
@@ -51,20 +47,15 @@ public sealed class GetEventSeatsHandler
 
             var stored = await _eventSeatRepository.GetByEventAsync(query.EventId, cancellationToken);
 
-            var venueSeatIds = stored.Select(es => es.VenueSeatId).ToList();
-            var venueSeats = (await _venueSeatCatalog.GetByIdsAsync(venueSeatIds, cancellationToken))
-                .ToDictionary(vs => vs.Id);
-
             eventSeats = stored
                 .Select(es =>
                 {
-                    var (seatNumber, row) = SeatOf(es, venueSeats);
                     var zone = @event.ZoneOf(es.ZoneId);
                     return new EventSeatAvailability(
                         es.Id,
-                        seatNumber,
+                        es.Label,
                         StoredStatusOf(es),
-                        row,
+                        es.Row,
                         es.ZoneId,
                         zone?.Name,
                         zone?.Price);
@@ -89,22 +80,4 @@ public sealed class GetEventSeatsHandler
         _ => EventSeatAvailabilityStatus.Available
     };
 
-    /// <summary>
-    /// The seat's label and row. Seats built from the map carry both; seats saved before the venue
-    /// identifiers became strings carry neither, so both come from the venue catalog.
-    /// </summary>
-    private static (string SeatNumber, string? Row) SeatOf(
-        EventSeat seat,
-        IReadOnlyDictionary<string, VenueSeat> venueSeats)
-    {
-        if (seat.Label is { } label)
-        {
-            return (label, seat.Row);
-        }
-
-        return venueSeats.TryGetValue(seat.VenueSeatId, out var venueSeat)
-            ? (venueSeat.Label, venueSeat.Row)
-            : throw new InvalidOperationException(
-                $"Event seat {seat.Id} references venue seat {seat.VenueSeatId}, which is not in the catalog.");
-    }
 }

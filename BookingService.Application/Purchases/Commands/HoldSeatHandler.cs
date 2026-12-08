@@ -19,7 +19,6 @@ public sealed class HoldSeatHandler
     private readonly IPurchaseSessionStore _sessions;
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatRepository _eventSeatRepository;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly PurchaseSessionOptions _options;
 
@@ -27,14 +26,12 @@ public sealed class HoldSeatHandler
         IPurchaseSessionStore sessions,
         IEventCatalog eventCatalog,
         IEventSeatRepository eventSeatRepository,
-        IVenueSeatCatalog venueSeatCatalog,
         IEventSeatLockStore eventSeatLocks,
         PurchaseSessionOptions options)
     {
         _sessions = sessions;
         _eventCatalog = eventCatalog;
         _eventSeatRepository = eventSeatRepository;
-        _venueSeatCatalog = venueSeatCatalog;
         _eventSeatLocks = eventSeatLocks;
         _options = options;
     }
@@ -88,9 +85,6 @@ public sealed class HoldSeatHandler
         {
             return HoldSeatResult.Failed(HoldSeatStatus.AlreadySold);
         }
-
-        // Resolved before locking, so a seat with broken venue data is never left held.
-        var (seatNumber, row) = await SeatOfAsync(eventSeat, cancellationToken);
 
         try
         {
@@ -148,7 +142,7 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionConflict);
         }
 
-        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, row, purchase.ExpiresAtUtc));
+        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, current.Label, current.Row, purchase.ExpiresAtUtc));
     }
 
     /// <summary>
@@ -167,22 +161,4 @@ public sealed class HoldSeatHandler
         return HoldSeatResult.Failed(status);
     }
 
-    /// <summary>
-    /// The held seat's label and row. Seats built from the map carry both; seats saved before the venue
-    /// identifiers became strings carry neither, so both come from the venue catalog.
-    /// </summary>
-    private async Task<(string SeatNumber, string? Row)> SeatOfAsync(
-        EventSeat eventSeat,
-        CancellationToken cancellationToken)
-    {
-        if (eventSeat.Label is { } label)
-        {
-            return (label, eventSeat.Row);
-        }
-
-        var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
-            ?? throw new InvalidOperationException(
-                $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
-        return (venueSeat.Label, venueSeat.Row);
-    }
 }

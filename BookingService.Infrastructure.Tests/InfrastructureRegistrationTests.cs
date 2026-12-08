@@ -1,4 +1,6 @@
+using BookingService.Application;
 using BookingService.Application.Abstractions;
+using BookingService.Application.EventSeats.Commands;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Persistence;
@@ -152,6 +154,40 @@ public class InfrastructureRegistrationTests
 
         using var provider = services.BuildServiceProvider();
         Assert.Empty(provider.GetServices<IHostedService>().OfType<EventLifecycleConsumer>());
+    }
+
+    [Fact]
+    public void Without_VenueService_the_venue_client_and_inventory_worker_are_not_registered()
+    {
+        var services = Register(new()
+        {
+            ["ConnectionStrings:DefaultConnection"] = Postgres,
+            ["Payment:BaseUrl"] = "http://payment.test/"
+        });
+        services.AddApplication();
+
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IVenueMapSource));
+        Assert.DoesNotContain(services, descriptor => descriptor.ImplementationType == typeof(EventInventoryBuilder));
+        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(BuildEventInventoryHandler));
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true
+        });
+    }
+
+    [Fact]
+    public void VenueService_registers_its_client_and_inventory_worker()
+    {
+        var services = Register(new()
+        {
+            ["VenueService:BaseUrl"] = "http://venue-service.test/"
+        });
+
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IVenueMapSource));
+        Assert.Contains(services, descriptor => descriptor.ImplementationType == typeof(EventInventoryBuilder));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(BuildEventInventoryHandler));
     }
 
     public static TheoryData<string?> InvalidEventServiceUrls => new()

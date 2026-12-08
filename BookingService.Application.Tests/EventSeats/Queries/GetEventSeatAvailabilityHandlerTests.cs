@@ -3,7 +3,6 @@ using BookingService.Application.EventSeats.ReadModels;
 using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.Tests.EventSeats.Queries;
 
@@ -23,7 +22,7 @@ public class GetEventSeatAvailabilityHandlerTests
         bool locked,
         EventSeatAvailabilityStatus expected)
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
+        var seat = Seat();
         if (sold)
         {
             seat.Sell(TestPurchases.Holding(seat), DateTime.UtcNow);
@@ -55,8 +54,7 @@ public class GetEventSeatAvailabilityHandlerTests
         var result = await new GetEventSeatAvailabilityHandler(
             new FakeEventSeatRepository(seat),
             new FakeEventCatalog(EventId),
-            new FakeEventSeatLockStore(),
-            new FakeVenueSeatCatalog())
+            new FakeEventSeatLockStore())
             .HandleAsync(new(EventId, seat.Id), CancellationToken.None);
 
         Assert.NotNull(result);
@@ -101,27 +99,11 @@ public class GetEventSeatAvailabilityHandlerTests
         Assert.Null(result);
     }
 
-    [Fact]
-    public async Task Missing_venue_seat_throws()
-    {
-        var seat = EventSeat.CreateAvailable(EventId, "missing-seat", ZoneId);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new GetEventSeatAvailabilityHandler(
-            new FakeEventSeatRepository(seat),
-            new FakeEventCatalog(EventId),
-            new FakeEventSeatLockStore(),
-            new FakeVenueSeatCatalog()).HandleAsync(new(EventId, seat.Id), CancellationToken.None));
-    }
-
-    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
+    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "A-1", "A");
 
     private static GetEventSeatAvailabilityHandler Handler(
         EventSeat seat,
         FakeEventSeatLockStore locks,
         FakeEventCatalog? catalog = null) =>
-        new(
-            new FakeEventSeatRepository(seat),
-            catalog ?? new FakeEventCatalog(EventId),
-            locks,
-            new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1", "A")));
+        new(new FakeEventSeatRepository(seat), catalog ?? new FakeEventCatalog(EventId), locks);
 }

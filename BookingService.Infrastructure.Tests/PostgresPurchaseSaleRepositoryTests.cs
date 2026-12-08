@@ -3,6 +3,7 @@ using BookingService.Application.Abstractions;
 using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Purchases;
+using BookingService.Domain.Venues;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -520,10 +521,11 @@ public sealed class PostgresPurchaseSaleRepositoryTests : IDisposable
             DateTime.UtcNow,
             DateTime.UtcNow.AddDays(-1),
             DateTime.UtcNow.AddDays(1),
-            []);
+            [new EventZone(InMemoryDefaultInventory.DefaultZoneId, "General", 50_000)]);
 
-        var venueSeats = InMemoryVenueSeatCatalog.DefaultVenueSeats.Take(totalSeats).ToList();
-        var eventSeats = EventInventoryFactory.GenerateEventSeats(@event.Id, venueSeats);
+        var venueSeats = InMemoryDefaultInventory.DefaultVenueSeats.Take(totalSeats).ToList();
+        var map = new VenueMap(@event.VenueId.ToString(), @event.VenueMapVersion, [InMemoryDefaultInventory.DefaultZoneId], venueSeats);
+        var eventSeats = EventInventoryFactory.GenerateEventSeats(@event, map);
 
         using var db = new BookingDbContext(_options);
         db.Events.Add(@event);
@@ -547,6 +549,7 @@ public sealed class PostgresPurchaseSaleRepositoryTests : IDisposable
             .Where(t => db.EventSeats.Any(s => s.Id == t.EventSeatId && _seededEventIds.Contains(s.EventId)))
             .ExecuteDelete();
         db.PurchaseSales.Where(s => _purchaseIds.Contains(s.PurchaseId)).ExecuteDelete();
+        db.EventInventorySnapshots.Where(snapshot => _seededEventIds.Contains(snapshot.EventId)).ExecuteDelete();
         db.EventSeats.Where(s => _seededEventIds.Contains(s.EventId)).ExecuteDelete();
         db.Events.Where(e => _seededEventIds.Contains(e.Id)).ExecuteDelete();
     }

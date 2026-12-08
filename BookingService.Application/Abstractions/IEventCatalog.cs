@@ -17,4 +17,9 @@ public interface IEventCatalog
     /// Returns the event with the given id, or null if it does not exist.
     /// </summary>
     Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns all events available to the inventory builder.
+    /// </summary>
+    Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken);
 }

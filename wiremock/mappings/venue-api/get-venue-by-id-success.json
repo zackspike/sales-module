@@ -1,0 +1,15 @@
+{
+  "name": "GET /venues/{id}",
+  "priority": 6,
+  "request": {
+    "method": "GET",
+    "urlPathTemplate": "/venues/{id}"
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "venue-api/get-venue-by-id-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "POST /venues",
+  "request": {
+    "method": "POST",
+    "urlPath": "/venues"
+  },
+  "response": {
+    "status": 201,
+    "bodyFileName": "venue-api/create-venue-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

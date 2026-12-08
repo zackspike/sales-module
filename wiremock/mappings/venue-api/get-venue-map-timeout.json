@@ -1,0 +1,16 @@
+{
+  "name": "GET /venues/{id}/map - timeout once",
+  "priority": 1,
+  "scenarioName": "venue-map-failure",
+  "requiredScenarioState": "Timeout",
+  "newScenarioState": "Started",
+  "request": {
+    "method": "GET",
+    "urlPathTemplate": "/venues/{id}/map"
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 3000,
+    "jsonBody": {}
+  }
+}

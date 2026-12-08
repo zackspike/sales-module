@@ -19,6 +19,11 @@ public sealed class FakeEventCatalog : IEventCatalog
         _events = eventIds.ToDictionary(id => id, id => OnSale(id, DateTime.UtcNow));
     }
 
+    public FakeEventCatalog(IEnumerable<Event> events)
+    {
+        _events = events.ToDictionary(@event => @event.Id);
+    }
+
     public List<Guid> RequestedIds { get; } = [];
 
     public FakeEventCatalog With(Event @event)
@@ -38,6 +43,9 @@ public sealed class FakeEventCatalog : IEventCatalog
         RequestedIds.Add(eventId);
         return Task.FromResult(_events.GetValueOrDefault(eventId));
     }
+
+    public Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Event>>(_events.Values.ToArray());
 
     /// <summary>An event whose sales window runs from <paramref name="salesStartAtUtc"/> to <paramref name="salesEndAtUtc"/>.</summary>
     public static Event WithSalesWindow(Guid eventId, DateTime salesStartAtUtc, DateTime salesEndAtUtc) =>

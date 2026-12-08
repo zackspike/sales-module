@@ -185,5 +185,5 @@ public class ReleaseHeldSeatHandlerTests
         return session;
     }
 
-    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
+    private static EventSeat Seat() => EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "A-1");
 }

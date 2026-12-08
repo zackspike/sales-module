@@ -1,7 +1,6 @@
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Domain.EventSeats;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.Tests.EventSeats.Queries;
 
@@ -14,7 +13,7 @@ public class GetTicketByCodeHandlerTests
     [Fact]
     public async Task Returns_the_ticket_with_its_seat_number()
     {
-        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId);
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "1", "A");
         var repository = new FakeEventSeatRepository(seat);
         var code = repository.AddSale(seat).Ticket.TicketCode;
 
@@ -23,7 +22,7 @@ public class GetTicketByCodeHandlerTests
         Assert.NotNull(ticket);
         Assert.Equal(seat.Id, ticket.EventSeatId);
         Assert.Equal(EventId, ticket.EventId);
-        Assert.Equal("A-1", ticket.SeatNumber);
+        Assert.Equal("1", ticket.SeatNumber);
         Assert.Equal("A", ticket.Row);
         Assert.Equal("Jane Doe", ticket.HolderName);
         Assert.Equal(code, ticket.TicketCode);
@@ -48,5 +47,5 @@ public class GetTicketByCodeHandlerTests
     }
 
     private static GetTicketByCodeHandler Handler(FakeEventSeatRepository repository) =>
-        new(repository, new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1", "A")));
+        new(repository);
 }

@@ -23,7 +23,6 @@ public sealed class ConfirmPurchaseHandler
 {
     private readonly IPurchaseSessionStore _sessions;
     private readonly IPurchaseSaleRepository _sales;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly IEventSeatsCache _eventSeatsCache;
     private readonly ITicketSoldOutbox _outbox;
@@ -34,7 +33,6 @@ public sealed class ConfirmPurchaseHandler
     public ConfirmPurchaseHandler(
         IPurchaseSessionStore sessions,
         IPurchaseSaleRepository sales,
-        IVenueSeatCatalog venueSeatCatalog,
         IEventSeatLockStore eventSeatLocks,
         IEventSeatsCache eventSeatsCache,
         ITicketSoldOutbox outbox,
@@ -45,7 +43,6 @@ public sealed class ConfirmPurchaseHandler
         // AddApplication validates the options at startup.
         _sessions = sessions;
         _sales = sales;
-        _venueSeatCatalog = venueSeatCatalog;
         _eventSeatLocks = eventSeatLocks;
         _eventSeatsCache = eventSeatsCache;
         _outbox = outbox;
@@ -97,7 +94,7 @@ public sealed class ConfirmPurchaseHandler
         {
             return paid.PurchaseId == purchase.Id
                 ? ConfirmPurchaseResult.Replayed(
-                    new ConfirmedPurchase(purchase.Id, await TicketsOfAsync(paid.Sales, cancellationToken)))
+                    new ConfirmedPurchase(purchase.Id, TicketsOf(paid.Sales)))
                 : ConfirmPurchaseResult.Failed(ConfirmPurchaseStatus.IdempotencyKeyConflict);
         }
 
@@ -123,28 +120,19 @@ public sealed class ConfirmPurchaseHandler
         // taken with the session's own deadline and expire with it (ADR-001, decision 17), and the session has at
         // least the payment margin left, so while it is alive its locks are too.
 
-        // Read-only data resolved once inside the transaction, before the capture, and reused for the tickets:
-        // a second catalog lookup after the commit could fail a purchase that is already paid. The outcome's
-        // status never depends on it.
-        IReadOnlyDictionary<string, (string SeatNumber, string? Row)> seatDetails =
-            new Dictionary<string, (string SeatNumber, string? Row)>(StringComparer.Ordinal);
-
         var outcome = await _sales.SellOnceAsync(
             command.IdempotencyKey,
             purchase,
             seat => seat.Sell(purchase, nowUtc),
-            async (sales, transactionCancellationToken) =>
-            {
-                seatDetails = await SeatDetailsOfAsync(sales, transactionCancellationToken);
-                return await RecordAndCaptureAsync(purchase.Id, paymentToken, sales, transactionCancellationToken);
-            },
+            (sales, transactionCancellationToken) =>
+                RecordAndCaptureAsync(purchase.Id, paymentToken, sales, transactionCancellationToken),
             cancellationToken);
 
         return outcome.Status switch
         {
-            PurchaseSaleStatus.Sold => await PurchasedAsync(purchase, outcome.Sales, seatDetails),
+            PurchaseSaleStatus.Sold => await PurchasedAsync(purchase, outcome.Sales),
             PurchaseSaleStatus.Replayed => ConfirmPurchaseResult.Replayed(
-                new ConfirmedPurchase(purchase.Id, await TicketsOfAsync(outcome.Sales, cancellationToken))),
+                new ConfirmedPurchase(purchase.Id, TicketsOf(outcome.Sales))),
             PurchaseSaleStatus.SeatsUnavailable => ConfirmPurchaseResult.SeatsUnavailable(
                 SeatsUnavailableStatusOf(outcome.FailedSeats),
                 outcome.FailedSeats),
@@ -153,9 +141,8 @@ public sealed class ConfirmPurchaseHandler
     }
 
     /// <summary>
-    /// What runs inside the sale's transaction once the seat numbers are resolved (so a seat with broken venue
-    /// data has already rolled back instead of being charged): records one <c>ticketSold</c> per ticket and
-    /// captures the payment. The repository commits only if the capture succeeded.
+    /// What runs inside the sale's transaction: records one <c>ticketSold</c> per ticket and captures the
+    /// payment. The repository commits only if the capture succeeded.
     /// <para>
     /// The capture ignores the request's cancellation: if the fan closes the tab mid-capture, Payment may still
     /// charge, so Booking keeps waiting for its answer instead of rolling back a paid sale (decision 15).
@@ -174,11 +161,10 @@ public sealed class ConfirmPurchaseHandler
 
     private async Task<ConfirmPurchaseResult> PurchasedAsync(
         PurchaseSession purchase,
-        IReadOnlyList<EventSeatSale> sales,
-        IReadOnlyDictionary<string, (string SeatNumber, string? Row)> seatDetails)
+        IReadOnlyList<EventSeatSale> sales)
     {
         await AfterPurchaseCommittedAsync(purchase, sales);
-        return ConfirmPurchaseResult.Purchased(new ConfirmedPurchase(purchase.Id, TicketsOf(sales, seatDetails)));
+        return ConfirmPurchaseResult.Purchased(new ConfirmedPurchase(purchase.Id, TicketsOf(sales)));
     }
 
     /// <summary>
@@ -212,48 +198,8 @@ public sealed class ConfirmPurchaseHandler
         sale.Ticket.HolderEmail,
         sale.Ticket.SoldAtUtc);
 
-    private async Task<IReadOnlyList<IssuedTicket>> TicketsOfAsync(
-        IReadOnlyList<EventSeatSale> sales,
-        CancellationToken cancellationToken) =>
-        TicketsOf(sales, await SeatDetailsOfAsync(sales, cancellationToken));
-
-    private static IReadOnlyList<IssuedTicket> TicketsOf(
-        IReadOnlyList<EventSeatSale> sales,
-        IReadOnlyDictionary<string, (string SeatNumber, string? Row)> seatDetails) =>
-        sales.Select(sale =>
-        {
-            var (seatNumber, row) = seatDetails[sale.Seat.VenueSeatId];
-            return IssuedTicket.From(sale, seatNumber, row);
-        }).ToList();
-
-    /// <summary>
-    /// Labels and rows of the sold seats, keyed by venue seat id, in one catalog call. Seats built from the
-    /// map carry both; seats saved before the venue identifiers became strings carry neither, so both come
-    /// from the venue catalog.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">A seat's venue seat is not in the catalog.</exception>
-    private async Task<IReadOnlyDictionary<string, (string SeatNumber, string? Row)>> SeatDetailsOfAsync(
-        IReadOnlyList<EventSeatSale> sales,
-        CancellationToken cancellationToken)
-    {
-        var salesWithoutStoredLabel = sales.Where(sale => sale.Seat.Label is null).ToList();
-        var venueSeatIds = salesWithoutStoredLabel.Select(sale => sale.Seat.VenueSeatId).Distinct().ToList();
-        var venueSeats = (await _venueSeatCatalog.GetByIdsAsync(venueSeatIds, cancellationToken))
-            .ToDictionary(venueSeat => venueSeat.Id, StringComparer.Ordinal);
-
-        if (salesWithoutStoredLabel.FirstOrDefault(sale => !venueSeats.ContainsKey(sale.Seat.VenueSeatId)) is { } broken)
-        {
-            throw new InvalidOperationException(
-                $"Event seat {broken.Seat.Id} references venue seat {broken.Seat.VenueSeatId}, which is not in the catalog.");
-        }
-
-        return sales.ToDictionary(
-            sale => sale.Seat.VenueSeatId,
-            sale => sale.Seat.Label is { } label
-                ? (label, sale.Seat.Row)
-                : (venueSeats[sale.Seat.VenueSeatId].Label, venueSeats[sale.Seat.VenueSeatId].Row),
-            StringComparer.Ordinal);
-    }
+    private static IReadOnlyList<IssuedTicket> TicketsOf(IReadOnlyList<EventSeatSale> sales) =>
+        sales.Select(sale => IssuedTicket.From(sale, sale.Seat.Label, sale.Seat.Row)).ToList();
 
     /// <summary>
     /// Updates the session and the hot-path stores once the sale is durable. The sold seats leave the session

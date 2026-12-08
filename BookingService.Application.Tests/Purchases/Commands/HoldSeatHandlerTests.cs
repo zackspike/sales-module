@@ -4,7 +4,6 @@ using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Application.Tests.Purchases.Fakes;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Purchases;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.Tests.Purchases.Commands;
 
@@ -29,7 +28,7 @@ public class HoldSeatHandlerTests
         var after = DateTime.UtcNow;
 
         Assert.Equal(HoldSeatStatus.Held, result.Status);
-        Assert.Equal("A-1", result.Seat!.SeatNumber);
+        Assert.Equal("1", result.Seat!.SeatNumber);
         Assert.Equal("A", result.Seat.Row);
         Assert.Equal(seat.Id, result.Seat.EventSeatId);
         Assert.Equal(EventId, result.Seat.EventId);
@@ -311,27 +310,6 @@ public class HoldSeatHandlerTests
     }
 
     [Fact]
-    public async Task Seat_with_a_missing_venue_seat_is_never_held()
-    {
-        var session = Session();
-        var seat = Seat();
-        var locks = new FakeEventSeatLockStore();
-        var handler = new HoldSeatHandler(
-            new FakePurchaseSessionStore(session),
-            new FakeEventCatalog(EventId),
-            new FakeEventSeatRepository(seat),
-            new FakeVenueSeatCatalog(),
-            locks,
-            new PurchaseSessionOptions { SessionDuration = SessionDuration });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.HandleAsync(Command(session, seat.Id), CancellationToken.None));
-
-        Assert.Empty(locks.Holders);
-        Assert.Empty(session.HeldEventSeatIds);
-    }
-
-    [Fact]
     public async Task Losing_the_session_save_race_does_not_leave_the_seat_locked_outside_the_session()
     {
         // Another HoldSeat of the same purchase saved the session first, so this save loses the race.
@@ -360,7 +338,6 @@ public class HoldSeatHandlerTests
         new(sessions,
             catalog ?? new FakeEventCatalog(EventId, OtherEventId),
             repository,
-            VenueCatalogOf(repository.Seats),
             locks,
             new PurchaseSessionOptions { SessionDuration = SessionDuration, MaxSeats = maxSeats });
 
@@ -377,9 +354,5 @@ public class HoldSeatHandlerTests
     }
 
     private static EventSeat Seat(Guid? eventId = null) =>
-        EventSeat.CreateAvailable(eventId ?? EventId, $"seat-{Guid.NewGuid():N}", ZoneId);
-
-    // Seat numbers follow the order the seats were given to the repository: the first one is A-1.
-    private static FakeVenueSeatCatalog VenueCatalogOf(IReadOnlyCollection<EventSeat> seats) =>
-        new(seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}", "A")).ToArray());
+        EventSeat.CreateAvailable(eventId ?? EventId, $"seat-{Guid.NewGuid():N}", ZoneId, "1", "A");
 }

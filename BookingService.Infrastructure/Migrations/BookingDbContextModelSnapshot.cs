@@ -22,6 +22,26 @@ namespace BookingService.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BookingService.Domain.EventSeats.EventInventorySnapshot", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PricedZoneIds")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("VenueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VenueMapVersion")
+                        .HasColumnType("integer");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("event_inventory_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("BookingService.Domain.EventSeats.EventSeat", b =>
                 {
                     b.Property<Guid>("Id")
@@ -32,6 +52,7 @@ namespace BookingService.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Label")
+                        .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
@@ -222,6 +243,15 @@ namespace BookingService.Infrastructure.Migrations
                     b.HasKey("IdempotencyKey");
 
                     b.ToTable("purchase_sales", (string)null);
+                });
+
+            modelBuilder.Entity("BookingService.Domain.EventSeats.EventInventorySnapshot", b =>
+                {
+                    b.HasOne("BookingService.Domain.Events.Event", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BookingService.Domain.EventSeats.EventSeat", b =>

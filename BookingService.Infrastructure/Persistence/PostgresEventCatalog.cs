@@ -18,8 +18,9 @@ public class PostgresEventCatalog : IEventCatalog
         return _dbContext.Events.AnyAsync(e => e.Id == eventId, cancellationToken);
     }
 
-    public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken)
-    {
-        return _dbContext.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == eventId, cancellationToken);
-    }
+    public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken) =>
+        _dbContext.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == eventId, cancellationToken);
+
+    public async Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>
+        await _dbContext.Events.AsNoTracking().ToListAsync(cancellationToken);
 }

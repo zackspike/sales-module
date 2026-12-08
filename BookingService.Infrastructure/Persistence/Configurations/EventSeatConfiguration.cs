@@ -31,6 +31,7 @@ public class EventSeatConfiguration : IEntityTypeConfiguration<EventSeat>
             .HasMaxLength(64);
 
         builder.Property(e => e.Label)
+            .IsRequired()
             .HasMaxLength(32);
 
         builder.Property(e => e.Row)

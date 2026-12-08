@@ -138,7 +138,13 @@ public sealed class TracingTests
         public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Catalog unavailable.");
 
-        public Task<Event?> FindAsync(Guid eventId, CancellationToken cancellationToken) =>
+        public Task<BookingService.Domain.Events.Event?> FindAsync(
+            Guid eventId,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Catalog unavailable.");
+
+        public Task<IReadOnlyCollection<BookingService.Domain.Events.Event>> GetAllAsync(
+            CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Catalog unavailable.");
     }
 }
