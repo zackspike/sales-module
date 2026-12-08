@@ -176,7 +176,8 @@ deployment manifest.
 | `EventLifecycle__Topic` | `events.lifecycle` | EventService's topic. ASCII letters, digits, `.`, `_` and `-` only. |
 | `EventLifecycle__GroupId` | `booking-service` | Consumer group of the topic, as EventService's contract gives it. |
 | `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before reading again a message the database failed to store, and the first backoff after a broker or EventService failure: it doubles, with jitter, up to 5 minutes, and never ends before EventService's `Retry-After`. Must be positive. |
-| `VenueService__BaseUrl` | unset | Optional VenueService base URL. When set, asynchronously builds each event's local seat inventory from its pinned map after event updates and during periodic scans. Unset: no VenueService client or worker is registered. || `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
+| `VenueService__BaseUrl` | unset | Optional VenueService base URL. When set, asynchronously builds each event's local seat inventory from its pinned map after event updates and during periodic scans. Unset: no VenueService client or worker is registered. |
+| `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |
 | `Payment__BaseUrl` | unset | Payment through the gateway on the platform network (`http://platform.traefik/ninjava-payments/`). Development points it to the WireMock mock (`http://localhost:3001/`). Unset: the Payment client is not registered. |
