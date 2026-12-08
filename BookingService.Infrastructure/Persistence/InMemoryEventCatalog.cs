@@ -22,7 +22,7 @@ public class InMemoryEventCatalog : IEventCatalog
         DateTime.Parse("2026-11-20T20:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         DateTime.Parse("2026-09-01T00:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
         DateTime.Parse("2026-11-20T19:00:00Z", null, System.Globalization.DateTimeStyles.AdjustToUniversal),
-        [new EventZone(InMemoryVenueSeatCatalog.DefaultZoneId.ToString(), "General", 50_000)]);
+        [new EventZone(InMemoryDefaultInventory.DefaultZoneId, "General", 50_000)]);
 
     public InMemoryEventCatalog()
     {
@@ -31,4 +31,10 @@ public class InMemoryEventCatalog : IEventCatalog
 
     public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
         Task.FromResult(_events.ContainsKey(eventId));
+
+    public Task<Event?> GetByIdAsync(Guid eventId, CancellationToken cancellationToken) =>
+        Task.FromResult(_events.GetValueOrDefault(eventId));
+
+    public Task<IReadOnlyCollection<Event>> GetAllAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyCollection<Event>>(_events.Values.ToArray());
 }

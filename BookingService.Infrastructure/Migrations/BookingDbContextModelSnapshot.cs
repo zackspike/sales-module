@@ -22,6 +22,22 @@ namespace BookingService.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BookingService.Domain.EventSeats.EventInventorySnapshot", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VenueId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("VenueMapVersion")
+                        .HasColumnType("integer");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("event_inventory_snapshots", (string)null);
+                });
+
             modelBuilder.Entity("BookingService.Domain.EventSeats.EventSeat", b =>
                 {
                     b.Property<Guid>("Id")
@@ -31,16 +47,24 @@ namespace BookingService.Infrastructure.Migrations
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SeatNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
-                    b.Property<Guid>("VenueSeatId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("VenueSeatId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("ZoneId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("ZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -210,6 +234,15 @@ namespace BookingService.Infrastructure.Migrations
                     b.HasKey("IdempotencyKey");
 
                     b.ToTable("purchase_sales", (string)null);
+                });
+
+            modelBuilder.Entity("BookingService.Domain.EventSeats.EventInventorySnapshot", b =>
+                {
+                    b.HasOne("BookingService.Domain.Events.Event", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BookingService.Domain.EventSeats.EventSeat", b =>

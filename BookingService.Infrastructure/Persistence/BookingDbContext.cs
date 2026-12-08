@@ -15,6 +15,7 @@ public class BookingDbContext : DbContext
 
     public DbSet<Event> Events => Set<Event>();
     public DbSet<EventSeat> EventSeats => Set<EventSeat>();
+    public DbSet<EventInventorySnapshot> EventInventorySnapshots => Set<EventInventorySnapshot>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<PurchaseSaleRow> PurchaseSales => Set<PurchaseSaleRow>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

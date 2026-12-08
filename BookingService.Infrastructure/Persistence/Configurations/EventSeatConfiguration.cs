@@ -22,10 +22,16 @@ public class EventSeatConfiguration : IEntityTypeConfiguration<EventSeat>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(e => e.VenueSeatId)
-            .IsRequired();
+            .IsRequired()
+            .HasMaxLength(64);
 
         builder.Property(e => e.ZoneId)
-            .IsRequired();
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(e => e.SeatNumber)
+            .IsRequired()
+            .HasColumnType("text");
 
         builder.Property(e => e.Status)
             .IsRequired()

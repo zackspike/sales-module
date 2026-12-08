@@ -1,4 +1,5 @@
 using BookingService.Application.Abstractions;
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 
 namespace BookingService.Infrastructure.Persistence;
@@ -7,6 +8,7 @@ public sealed class InMemoryEventSeatRepository : IEventSeatRepository
 {
     // Event seats grouped by event (eventId -> eventSeatId -> seat).
     private readonly Dictionary<Guid, Dictionary<Guid, EventSeat>> _seatsByEvent = new();
+    private readonly Dictionary<Guid, EventInventorySnapshot> _snapshotsByEvent = new();
     private readonly Lock _lock = new();
 
     public InMemoryEventSeatRepository(bool seedDefaultInventory = false)
@@ -20,7 +22,7 @@ public sealed class InMemoryEventSeatRepository : IEventSeatRepository
     private void SeedDefaultInventory()
     {
         var defaultEvent = InMemoryEventCatalog.DefaultEvent;
-        var initialSeats = EventInventoryFactory.GenerateEventSeats(defaultEvent.Id, InMemoryVenueSeatCatalog.DefaultVenueSeats);
+        var initialSeats = EventInventoryFactory.GenerateEventSeats(defaultEvent, InMemoryDefaultInventory.MapFor(defaultEvent));
 
         lock (_lock)
         {
@@ -62,6 +64,41 @@ public sealed class InMemoryEventSeatRepository : IEventSeatRepository
                     && eventSeats.TryGetValue(eventSeatId, out var eventSeat)
                         ? eventSeat
                         : null);
+        }
+    }
+
+    public Task<EventInventorySnapshot?> GetInventorySnapshotAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            return Task.FromResult(_snapshotsByEvent.GetValueOrDefault(eventId));
+        }
+    }
+
+    public Task<bool> HasTicketsAsync(Guid eventId, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
+    public Task<bool> TryReplaceInventoryAsync(
+        Event @event,
+        EventInventorySnapshot? expectedSnapshot,
+        IReadOnlyCollection<EventSeat> replacement,
+        CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            var currentSnapshot = _snapshotsByEvent.GetValueOrDefault(@event.Id);
+            var currentSeats = _seatsByEvent.TryGetValue(@event.Id, out var existing)
+                ? existing.Values.ToArray()
+                : [];
+            if (currentSnapshot != expectedSnapshot
+                || !EventInventoryFactory.CanReplaceInventory(@event, currentSnapshot, currentSeats, false, DateTime.UtcNow))
+            {
+                return Task.FromResult(false);
+            }
+
+            _seatsByEvent[@event.Id] = replacement.ToDictionary(seat => seat.Id);
+            _snapshotsByEvent[@event.Id] = new(@event.Id, @event.VenueId, @event.VenueMapVersion);
+            return Task.FromResult(true);
         }
     }
 
