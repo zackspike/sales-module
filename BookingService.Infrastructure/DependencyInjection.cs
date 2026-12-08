@@ -1,7 +1,6 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.Commands;
 using BookingService.Application.Purchases;
-using BookingService.Infrastructure.Auth;
 using BookingService.Infrastructure.Caching;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
@@ -28,7 +27,6 @@ public static class DependencyInjection
     // Each request of the initial load of events; a failed load is retried as a whole.
     private static readonly TimeSpan EventServiceTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan VenueServiceTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan AuthTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Registers infrastructure services. If a PostgreSQL connection string ("DefaultConnection")
@@ -40,7 +38,7 @@ public static class DependencyInjection
     /// With PostgreSQL, the purchase sale repository and the <c>ticketSold</c> outbox are registered too, and a
     /// Kafka connection string ("Kafka", the bootstrap servers) adds the relay that publishes the outbox and the
     /// consumer that copies EventService's <c>events.lifecycle</c> into the events table. Setting
-    /// <c>VenueService:BaseUrl</c> enables the partner-authenticated venue-map client and inventory builder.
+    /// <c>VenueService:BaseUrl</c> enables the venue-map client and inventory builder.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
@@ -101,8 +99,8 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Registers the VenueService/Auth clients and the retrying inventory worker only when VenueService is configured.
-    /// Auth settings are mandatory in that case, so a partially configured integration fails at startup.
+    /// Registers the VenueService client and the retrying inventory worker only when VenueService is configured.
+    /// Reading a map needs no token (venues#46).
     /// </summary>
     private static void AddVenueInventoryBuilder(IServiceCollection services, IConfiguration? configuration)
     {
@@ -119,32 +117,7 @@ public static class DependencyInjection
                 "VenueService:BaseUrl");
         }
 
-        var authOptions = configuration!.GetSection("Auth").Get<AuthClientOptions>() ?? new AuthClientOptions();
-        if (!TryHttpBaseUrl(authOptions.BaseUrl, out var authBaseUrl))
-        {
-            throw new ArgumentException(
-                $"Auth:BaseUrl must be an absolute http or https URL when VenueService:BaseUrl is set, not '{authOptions.BaseUrl}'.",
-                "Auth:BaseUrl");
-        }
-
-        if (string.IsNullOrWhiteSpace(authOptions.Username))
-        {
-            throw new ArgumentException("Auth:Username must not be empty when VenueService:BaseUrl is set.", "Auth:Username");
-        }
-
-        if (string.IsNullOrWhiteSpace(authOptions.Password))
-        {
-            throw new ArgumentException("Auth:Password must not be empty when VenueService:BaseUrl is set.", "Auth:Password");
-        }
-
-        services.AddSingleton(authOptions);
         services.AddScoped<BuildEventInventoryHandler>();
-        services.AddHttpClient<AuthClient>(client =>
-        {
-            client.BaseAddress = WithTrailingSlash(authBaseUrl);
-            client.Timeout = AuthTimeout;
-        });
-        services.AddSingleton<PartnerTokenProvider>();
         services.AddHttpClient<IVenueMapSource, VenueServiceClient>(client =>
         {
             client.BaseAddress = WithTrailingSlash(venueBaseUrl);

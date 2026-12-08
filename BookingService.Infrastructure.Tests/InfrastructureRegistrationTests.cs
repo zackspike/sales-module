@@ -1,7 +1,6 @@
 using BookingService.Application;
 using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.Commands;
-using BookingService.Infrastructure.Auth;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.Messaging;
 using BookingService.Infrastructure.Persistence;
@@ -169,7 +168,6 @@ public class InfrastructureRegistrationTests
 
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IVenueMapSource));
         Assert.DoesNotContain(services, descriptor => descriptor.ImplementationType == typeof(EventInventoryBuilder));
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(AuthClient));
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(BuildEventInventoryHandler));
 
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -180,32 +178,16 @@ public class InfrastructureRegistrationTests
     }
 
     [Fact]
-    public void VenueService_registers_its_clients_and_inventory_worker_when_auth_is_configured()
+    public void VenueService_registers_its_client_and_inventory_worker()
     {
         var services = Register(new()
         {
-            ["VenueService:BaseUrl"] = "http://venue-service.test/",
-            ["Auth:BaseUrl"] = "http://auth-service.test/",
-            ["Auth:Username"] = Guid.NewGuid().ToString(),
-            ["Auth:Password"] = Guid.NewGuid().ToString()
+            ["VenueService:BaseUrl"] = "http://venue-service.test/"
         });
 
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IVenueMapSource));
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(AuthClient));
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(PartnerTokenProvider));
         Assert.Contains(services, descriptor => descriptor.ImplementationType == typeof(EventInventoryBuilder));
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(BuildEventInventoryHandler));
-    }
-
-    [Fact]
-    public void VenueService_without_auth_configuration_fails_at_startup()
-    {
-        var exception = Assert.Throws<ArgumentException>(() => Register(new()
-        {
-            ["VenueService:BaseUrl"] = "http://venue-service.test/"
-        }));
-
-        Assert.Equal("Auth:BaseUrl", exception.ParamName);
     }
 
     public static TheoryData<string?> InvalidEventServiceUrls => new()

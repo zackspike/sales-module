@@ -1,5 +1,4 @@
 using BookingService.Domain.EventSeats;
-using BookingService.Infrastructure.Auth;
 using BookingService.Infrastructure.EventService;
 using BookingService.Infrastructure.VenueService;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,14 +12,11 @@ public sealed class VenueInventoryRealServiceFactAttribute : FactAttribute
         if (new[]
             {
                 "VenueService__BaseUrl",
-                "Auth__BaseUrl",
-                "Auth__Username",
-                "Auth__Password",
                 "EventService__BaseUrl",
                 "VENUE_INVENTORY_TEST_EVENT_ID"
             }.Any(name => string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))))
         {
-            Skip = "Set VenueService/Auth/EventService settings and VENUE_INVENTORY_TEST_EVENT_ID to run the real-service smoke test.";
+            Skip = "Set VenueService/EventService settings and VENUE_INVENTORY_TEST_EVENT_ID to run the real-service smoke test.";
         }
     }
 }
@@ -47,28 +43,13 @@ public sealed class VenueInventoryRealServiceTests
 
         Assert.NotNull(targetEvent);
 
-        var authOptions = new AuthClientOptions
-        {
-            BaseUrl = Environment.GetEnvironmentVariable("Auth__BaseUrl")!,
-            Username = Environment.GetEnvironmentVariable("Auth__Username")!,
-            Password = Environment.GetEnvironmentVariable("Auth__Password")!
-        };
-        using var authHttpClient = new HttpClient
-        {
-            BaseAddress = BaseUrl(authOptions.BaseUrl),
-            Timeout = TimeSpan.FromSeconds(10)
-        };
-        var authClient = new AuthClient(authHttpClient, authOptions, NullLogger<AuthClient>.Instance);
         var venueBaseUrl = BaseUrl(Environment.GetEnvironmentVariable("VenueService__BaseUrl")!);
         using var venueHttpClient = new HttpClient
         {
             BaseAddress = venueBaseUrl,
             Timeout = TimeSpan.FromSeconds(10)
         };
-        var venueClient = new VenueServiceClient(
-            venueHttpClient,
-            new PartnerTokenProvider(authClient),
-            NullLogger<VenueServiceClient>.Instance);
+        var venueClient = new VenueServiceClient(venueHttpClient);
 
         var map = await venueClient.GetMapAsync(
             targetEvent!.VenueId,

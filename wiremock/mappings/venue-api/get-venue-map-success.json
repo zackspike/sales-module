@@ -3,12 +3,7 @@
   "priority": 10,
   "request": {
     "method": "GET",
-    "urlPathTemplate": "/venues/{id}/map",
-    "headers": {
-      "Authorization": {
-        "equalTo": "Bearer accessToken"
-      }
-    }
+    "urlPathTemplate": "/venues/{id}/map"
   },
   "response": {
     "status": 200,

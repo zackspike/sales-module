@@ -5,7 +5,6 @@ using BookingService.Application.Abstractions;
 using BookingService.Application.EventSeats.Commands;
 using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
-using BookingService.Infrastructure.Auth;
 using BookingService.Infrastructure.Caching;
 using BookingService.Infrastructure.Persistence;
 using BookingService.Infrastructure.VenueService;
@@ -109,20 +108,6 @@ public class VenueInventoryWireMockTests(VenueInventoryWireMockFixture mock)
     }
 
     [Fact]
-    public async Task Venue_401_triggers_one_relogin_before_the_map_request_is_retried()
-    {
-        await SetScenarioAsync("venue-map-failure", "Unauthorized");
-
-        var map = await VenueClient().GetMapAsync(VenueId, 7, CancellationToken.None);
-        var journal = await _admin.GetFromJsonAsync<JsonElement>("__admin/requests");
-        var loginCalls = journal.GetProperty("requests").EnumerateArray()
-            .Count(entry => entry.GetProperty("request").GetProperty("url").GetString() == "/auth/login");
-
-        Assert.NotNull(map);
-        Assert.Equal(2, loginCalls);
-    }
-
-    [Fact]
     public async Task Missing_map_returns_null_and_503_preserves_retry_after()
     {
         await SetScenarioAsync("venue-map-failure", "NotFound");
@@ -144,17 +129,8 @@ public class VenueInventoryWireMockTests(VenueInventoryWireMockFixture mock)
             () => VenueClient(TimeSpan.FromMilliseconds(100)).GetMapAsync(VenueId, 7, CancellationToken.None));
     }
 
-    private VenueServiceClient VenueClient(TimeSpan? timeout = null)
-    {
-        var authClient = new AuthClient(
-            new HttpClient { BaseAddress = mock.BaseUrl, Timeout = TimeSpan.FromSeconds(2) },
-            new AuthClientOptions(),
-            NullLogger<AuthClient>.Instance);
-        return new VenueServiceClient(
-            new HttpClient { BaseAddress = mock.BaseUrl, Timeout = timeout ?? TimeSpan.FromSeconds(5) },
-            new PartnerTokenProvider(authClient),
-            NullLogger<VenueServiceClient>.Instance);
-    }
+    private VenueServiceClient VenueClient(TimeSpan? timeout = null) =>
+        new(new HttpClient { BaseAddress = mock.BaseUrl, Timeout = timeout ?? TimeSpan.FromSeconds(5) });
 
     private async Task SetScenarioAsync(string scenario, string state) =>
         (await _admin.PutAsJsonAsync($"__admin/scenarios/{scenario}/state", new { state })).EnsureSuccessStatusCode();

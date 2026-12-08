@@ -1,7 +1,0 @@
-{
-  "status": "ok",
-  "dependencies": {
-    "postgres": "closed",
-    "redis": "closed"
-  }
-}
