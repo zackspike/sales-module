@@ -10,7 +10,7 @@ The solution is divided into four projects plus one xUnit test project per teste
 - `BookingService.Api`
 - `BookingService.Application`
 - `BookingService.Domain`
-- `BookingService.Infrastructure` (EF Core + PostgreSQL, migrations in `Migrations/`; Redis seat locks, idempotency and cache; `ticketSold` outbox and its Kafka relay in `Messaging/`)
+- `BookingService.Infrastructure` (EF Core + PostgreSQL, migrations in `Migrations/`; Redis seat locks, idempotency and cache; `ticketSold` outbox and its Kafka relay, and the venue inventory worker, in `Messaging/`; VenueService map client in `VenueService/`)
 - `BookingService.Domain.Tests` (references only Domain)
 - `BookingService.Application.Tests` (references only Application)
 - `BookingService.Infrastructure.Tests` (references Infrastructure; includes PostgreSQL/Redis/Kafka integration tests)
@@ -237,8 +237,7 @@ for the business model and use cases.
   and pricing calculations. Event search belongs to SearchService, not this service.
 - **Seat choice:** the fan always chooses the seat; the backend never assigns one.
 - **`InvalidOperationException` is a 500, not a 400:** it signals a server-side
-  inconsistency (e.g. an event seat whose venue seat is missing from the catalog),
-  not a client error. Only `ArgumentException` maps to 400.
+  inconsistency (e.g. a sold seat whose ticket is missing), not a client error. Only `ArgumentException` maps to 400.
 - **The purchase is identified only by the `purchaseId` cookie:** `POST /purchase` issues
   it (HttpOnly, Secure, SameSite=Strict, Path = the request's `PathBase`: `/booking`
   through the gateway, whose `/` is reserved, and `/` on the internal domain and locally)
@@ -247,9 +246,9 @@ for the business model and use cases.
   always act on the caller's own purchase. A missing or malformed cookie is an expired
   session (401 `SESSION_EXPIRED`), never a new purchase. Cross-origin fronts need
   `Cors:AllowedOrigins` (credentialed CORS); without it the cookie only works same-origin.
-- **Data ownership:** `Event` belongs to EventService and `VenueSeat`/`SeatZone` to
-  VenueService. BookingService only reads them through `IEventCatalog` and
-  `IVenueSeatCatalog`. In-memory catalogs are local test mocks, not an integration.
+- **Data ownership:** `Event` belongs to EventService and the venue map to VenueService.
+  BookingService only reads them, through `IEventCatalog` and `IVenueMapSource`.
+  In-memory catalogs are local test mocks, not an integration.
 - **Layer-by-layer refactor:** changes advance Domain → Application → Infrastructure
   → Api. The MVP-02 flow (buyer token, per-seat `X-Idempotency-Key`) is retired; only
   `tickets.IdempotencyKey` remains, kept for the tickets it sold. The seat routes keep the
@@ -283,15 +282,17 @@ for the business model and use cases.
   outside it, starting a purchase and holding a seat answer `409 SALES_NOT_OPEN` or
   `SALES_CLOSED`. Listing stays readable, and a purchase started in time may still start the
   payment and pay after the window closes, so a buyer never loses seats already held.
-- **Open — VenueService integration:** there is no `VenueSeat` table (`VenueSeatId` and
-  `ZoneId` are plain ids). The seats of an event are those of the pinned seat map
-  (`GET /venues/{venue_id}/map?version={venue_map_version}`) whose `zone` is a zone's
-  `venue_zone_id`, but that endpoint has no service role for Booking yet, so event seats
-  are not created from it. Options:
-  - Local replica, synchronized from VenueService: `VenueSeat` is on the hot paths, so it
-    benefits most, and FKs/joins are possible.
-  - Remote lookup (possibly cached): no duplicated data, but every request depends on
-    VenueService.
+- **Venue inventory is a snapshot of the pinned map, taken on arrival:** an event's seats are
+  those of its map version (`GET /venues/{venue_id}/map?version={venue_map_version}`, public
+  since venues#46, so Booking has no Auth account) whose `zone` is one of the event's priced
+  zones. Map versions never change, so a `VenueSeat` table or a lookup per request would only
+  copy static data or make reserve and purchase depend on VenueService; each `EventSeat` keeps
+  the seat's string id, `label` and `row` instead. The build runs after each accepted
+  `events.lifecycle` upsert and in a periodic scan, so a VenueService outage delays seats
+  without blocking the consumer. It is redone when the map version or the priced zones change,
+  but only before sales open and with no seat sold or ticketed; after that only an event
+  without seats gets one, because replacing seats would drop those fans are holding. The
+  `get-venue-map-*` WireMock scenarios are hand-edited: regenerating the stubs overwrites them.
 
 ### Workflow Protocol
 
