@@ -1,5 +1,6 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases.ReadModels;
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Purchases;
 
@@ -7,8 +8,9 @@ namespace BookingService.Application.Purchases.Commands;
 
 /// <summary>
 /// Holds one event seat for a purchase until its session expires: validates the session (401), checks the
-/// event and event seat exist (404) and the seat is neither sold (409) nor held by another purchase (409),
-/// and refuses to go past the purchase's seat limit (409) without holding anything.
+/// event exists (404) and is inside its sales window (409), the event seat exists (404) and the seat is
+/// neither sold (409) nor held by another purchase (409), and refuses to go past the purchase's seat limit
+/// (409) without holding anything.
 /// The session is read before PostgreSQL (ADR-002) and the hold inherits the session's deadline, so
 /// holding a seat never buys more time (ADR-001).
 /// </summary>
@@ -17,7 +19,6 @@ public sealed class HoldSeatHandler
     private readonly IPurchaseSessionStore _sessions;
     private readonly IEventCatalog _eventCatalog;
     private readonly IEventSeatRepository _eventSeatRepository;
-    private readonly IVenueSeatCatalog _venueSeatCatalog;
     private readonly IEventSeatLockStore _eventSeatLocks;
     private readonly PurchaseSessionOptions _options;
 
@@ -25,14 +26,12 @@ public sealed class HoldSeatHandler
         IPurchaseSessionStore sessions,
         IEventCatalog eventCatalog,
         IEventSeatRepository eventSeatRepository,
-        IVenueSeatCatalog venueSeatCatalog,
         IEventSeatLockStore eventSeatLocks,
         PurchaseSessionOptions options)
     {
         _sessions = sessions;
         _eventCatalog = eventCatalog;
         _eventSeatRepository = eventSeatRepository;
-        _venueSeatCatalog = venueSeatCatalog;
         _eventSeatLocks = eventSeatLocks;
         _options = options;
     }
@@ -62,9 +61,18 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionExpired);
         }
 
-        if (!await _eventCatalog.ExistsAsync(command.EventId, cancellationToken))
+        var @event = await _eventCatalog.FindAsync(command.EventId, cancellationToken);
+        if (@event is null)
         {
             return HoldSeatResult.Failed(HoldSeatStatus.EventNotFound);
+        }
+
+        switch (@event.SalesStateAt(nowUtc))
+        {
+            case EventSalesState.NotOpen:
+                return HoldSeatResult.Failed(HoldSeatStatus.SalesNotOpen);
+            case EventSalesState.Closed:
+                return HoldSeatResult.Failed(HoldSeatStatus.SalesClosed);
         }
 
         var eventSeat = await _eventSeatRepository.GetByIdAsync(command.EventId, command.EventSeatId, cancellationToken);
@@ -77,9 +85,6 @@ public sealed class HoldSeatHandler
         {
             return HoldSeatResult.Failed(HoldSeatStatus.AlreadySold);
         }
-
-        // Resolved before locking, so a seat with broken venue data is never left held.
-        var seatNumber = await SeatNumberOfAsync(eventSeat, cancellationToken);
 
         try
         {
@@ -137,7 +142,7 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionConflict);
         }
 
-        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, purchase.ExpiresAtUtc));
+        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, current.Label, current.Row, purchase.ExpiresAtUtc));
     }
 
     /// <summary>
@@ -156,8 +161,4 @@ public sealed class HoldSeatHandler
         return HoldSeatResult.Failed(status);
     }
 
-    private async Task<string> SeatNumberOfAsync(EventSeat eventSeat, CancellationToken cancellationToken) =>
-        (await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken))?.SeatNumber
-            ?? throw new InvalidOperationException(
-                $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
 }

@@ -238,7 +238,11 @@ public sealed class EventLifecycleConsumer : BackgroundService
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var replica = scope.ServiceProvider.GetRequiredService<PostgresEventReplica>();
-        if (!await replica.UpsertAsync(@event, cancellationToken))
+        if (await replica.UpsertAsync(@event, cancellationToken))
+        {
+            scope.ServiceProvider.GetService<EventInventoryBuildQueue>()?.Enqueue(@event.Id);
+        }
+        else
         {
             _logger.LogDebug(
                 "Dropped version {Version} of event {EventId}: that version or a later one is already stored.",
@@ -325,6 +329,7 @@ public sealed class EventLifecycleConsumer : BackgroundService
             if (await replica.UpsertAsync(@event, cancellationToken))
             {
                 stored++;
+                scope.ServiceProvider.GetService<EventInventoryBuildQueue>()?.Enqueue(@event.Id);
             }
         }
 

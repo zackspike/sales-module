@@ -1,3 +1,4 @@
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Tickets;
 
@@ -18,6 +19,22 @@ public interface IEventSeatRepository
     /// Returns event seat <paramref name="eventSeatId"/> only if it belongs to event <paramref name="eventId"/>.
     /// </summary>
     Task<EventSeat?> GetByIdAsync(Guid eventId, Guid eventSeatId, CancellationToken cancellationToken);
+
+    /// <summary>Returns the venue map version from which this event's inventory was built, or null if unmarked.</summary>
+    Task<EventInventorySnapshot?> GetInventorySnapshotAsync(Guid eventId, CancellationToken cancellationToken);
+
+    /// <summary>True when any event seat has an issued ticket.</summary>
+    Task<bool> HasTicketsAsync(Guid eventId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atomically replaces the inventory and source marker if the event/version and safety rules still match.
+    /// Returns false if another writer changed the event or inventory while it was being built.
+    /// </summary>
+    Task<bool> TryReplaceInventoryAsync(
+        Event @event,
+        EventInventorySnapshot? expectedSnapshot,
+        IReadOnlyCollection<EventSeat> replacement,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns the sale whose ticket has code <paramref name="ticketCode"/>, or null if no ticket has it.

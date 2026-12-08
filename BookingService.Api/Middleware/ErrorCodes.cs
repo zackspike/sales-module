@@ -14,6 +14,8 @@ public static class ErrorCodes
     public const string SeatHeldByAnotherPurchase = "SEAT_HELD_BY_ANOTHER_PURCHASE";
     public const string SeatLimitReached = "SEAT_LIMIT_REACHED";
     public const string SessionConflict = "SESSION_CONFLICT";
+    public const string SalesNotOpen = "SALES_NOT_OPEN";
+    public const string SalesClosed = "SALES_CLOSED";
     public const string NoSeatsHeld = "NO_SEATS_HELD";
     public const string PaymentNotAuthorized = "PAYMENT_NOT_AUTHORIZED";
     public const string IdempotencyKeyConflict = "IDEMPOTENCY_KEY_CONFLICT";

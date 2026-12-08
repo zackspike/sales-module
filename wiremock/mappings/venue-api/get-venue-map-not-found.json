@@ -1,0 +1,18 @@
+{
+  "name": "GET /venues/{id}/map - map not found once",
+  "priority": 1,
+  "scenarioName": "venue-map-failure",
+  "requiredScenarioState": "NotFound",
+  "newScenarioState": "Started",
+  "request": {
+    "method": "GET",
+    "urlPathTemplate": "/venues/{id}/map"
+  },
+  "response": {
+    "status": 404,
+    "bodyFileName": "venue-api/get-venue-map-not-found.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

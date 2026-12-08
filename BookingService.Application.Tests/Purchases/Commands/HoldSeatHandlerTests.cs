@@ -4,7 +4,6 @@ using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Application.Tests.Purchases.Fakes;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Purchases;
-using BookingService.Domain.Venues;
 
 namespace BookingService.Application.Tests.Purchases.Commands;
 
@@ -12,7 +11,7 @@ public class HoldSeatHandlerTests
 {
     private static readonly Guid EventId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid OtherEventId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    private static readonly Guid ZoneId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private const string ZoneId = "zone_main";
     private static readonly TimeSpan SessionDuration = TimeSpan.FromMinutes(10);
 
     [Fact]
@@ -29,7 +28,8 @@ public class HoldSeatHandlerTests
         var after = DateTime.UtcNow;
 
         Assert.Equal(HoldSeatStatus.Held, result.Status);
-        Assert.Equal("A-1", result.Seat!.SeatNumber);
+        Assert.Equal("1", result.Seat!.SeatNumber);
+        Assert.Equal("A", result.Seat.Row);
         Assert.Equal(seat.Id, result.Seat.EventSeatId);
         Assert.Equal(EventId, result.Seat.EventId);
 
@@ -215,6 +215,48 @@ public class HoldSeatHandlerTests
     }
 
     [Fact]
+    public async Task Before_the_sales_window_nothing_is_held()
+    {
+        var session = Session();
+        var seat = Seat();
+        var sessions = new FakePurchaseSessionStore(session);
+        var repository = new FakeEventSeatRepository(seat);
+        var locks = new FakeEventSeatLockStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddDays(1)));
+
+        var result = await Handler(sessions, repository, locks, catalog: catalog)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(HoldSeatStatus.SalesNotOpen, result.Status);
+        Assert.Empty(repository.RequestedIds);
+        Assert.Empty(locks.Holders);
+        Assert.Empty(session.HeldEventSeatIds);
+        Assert.Equal(0, sessions.SaveCalls);
+    }
+
+    [Fact]
+    public async Task After_the_sales_window_nothing_is_held_even_for_a_session_opened_in_time()
+    {
+        var session = Session();
+        var seat = Seat();
+        var sessions = new FakePurchaseSessionStore(session);
+        var repository = new FakeEventSeatRepository(seat);
+        var locks = new FakeEventSeatLockStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddSeconds(-1)));
+
+        var result = await Handler(sessions, repository, locks, catalog: catalog)
+            .HandleAsync(Command(session, seat.Id), CancellationToken.None);
+
+        Assert.Equal(HoldSeatStatus.SalesClosed, result.Status);
+        Assert.Empty(repository.RequestedIds);
+        Assert.Empty(locks.Holders);
+        Assert.Empty(session.HeldEventSeatIds);
+        Assert.Equal(0, sessions.SaveCalls);
+    }
+
+    [Fact]
     public async Task Sold_seat_is_rejected()
     {
         var session = Session();
@@ -268,27 +310,6 @@ public class HoldSeatHandlerTests
     }
 
     [Fact]
-    public async Task Seat_with_a_missing_venue_seat_is_never_held()
-    {
-        var session = Session();
-        var seat = Seat();
-        var locks = new FakeEventSeatLockStore();
-        var handler = new HoldSeatHandler(
-            new FakePurchaseSessionStore(session),
-            new FakeEventCatalog(EventId),
-            new FakeEventSeatRepository(seat),
-            new FakeVenueSeatCatalog(),
-            locks,
-            new PurchaseSessionOptions { SessionDuration = SessionDuration });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.HandleAsync(Command(session, seat.Id), CancellationToken.None));
-
-        Assert.Empty(locks.Holders);
-        Assert.Empty(session.HeldEventSeatIds);
-    }
-
-    [Fact]
     public async Task Losing_the_session_save_race_does_not_leave_the_seat_locked_outside_the_session()
     {
         // Another HoldSeat of the same purchase saved the session first, so this save loses the race.
@@ -317,7 +338,6 @@ public class HoldSeatHandlerTests
         new(sessions,
             catalog ?? new FakeEventCatalog(EventId, OtherEventId),
             repository,
-            VenueCatalogOf(repository.Seats),
             locks,
             new PurchaseSessionOptions { SessionDuration = SessionDuration, MaxSeats = maxSeats });
 
@@ -334,9 +354,5 @@ public class HoldSeatHandlerTests
     }
 
     private static EventSeat Seat(Guid? eventId = null) =>
-        EventSeat.CreateAvailable(eventId ?? EventId, Guid.NewGuid(), ZoneId);
-
-    // Seat numbers follow the order the seats were given to the repository: the first one is A-1.
-    private static FakeVenueSeatCatalog VenueCatalogOf(IReadOnlyCollection<EventSeat> seats) =>
-        new(seats.Select((seat, index) => new VenueSeat(seat.VenueSeatId, ZoneId, $"A-{index + 1}")).ToArray());
+        EventSeat.CreateAvailable(eventId ?? EventId, $"seat-{Guid.NewGuid():N}", ZoneId, "1", "A");
 }

@@ -1,0 +1,55 @@
+{
+  "venueId": "venueId",
+  "version": 1,
+  "createdAt": "2026-01-01T12:00:00Z",
+  "stage": {
+    "label": "label",
+    "outline": [
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 0
+      },
+      {
+        "x": 0,
+        "y": 0
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "id",
+      "name": "name",
+      "outline": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  ],
+  "seats": [
+    {
+      "id": "id",
+      "label": "12",
+      "row": "A",
+      "zone": "zone",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "rotation": 0
+    }
+  ]
+}

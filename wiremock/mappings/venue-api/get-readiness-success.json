@@ -1,0 +1,14 @@
+{
+  "name": "GET /ready",
+  "request": {
+    "method": "GET",
+    "urlPath": "/ready"
+  },
+  "response": {
+    "status": 200,
+    "bodyFileName": "venue-api/get-readiness-success.json",
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

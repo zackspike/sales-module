@@ -52,9 +52,9 @@ booking-service/
    docker compose up -d   # PostgreSQL on localhost:5433 and Redis on localhost:6381 (used by appsettings.Development.json), Kafka on localhost:9092
    dotnet run --project BookingService.Api
    ```
-   In Development the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
+   In every environment but `Testing` the API applies pending EF Core migrations on startup. Migrations contain no seed data, so the
    database starts empty; only the in-memory fallback preloads a dummy event (`11111111-1111-1111-1111-111111111111`,
-   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`).
+   "Rock Fest 2026") with 50 available seats (`A-1`..`A-50`), whose sales window stays open until 2099.
    To apply migrations manually instead: `dotnet tool restore && dotnet ef database update --project BookingService.Infrastructure --startup-project BookingService.Api`.
    Without `ConnectionStrings:DefaultConnection` it falls back to the in-memory store (data is lost on restart).
    Without `ConnectionStrings:Redis` seat reservations are kept in memory (not shared between instances) and nothing is cached.
@@ -62,6 +62,12 @@ booking-service/
    `ticketSold` messages wait in the `outbox_messages` table; with it they are published to the topic `booking.ticketSold`.
    With it, the `events` table is also fed from EventService's topic `events.lifecycle`, which needs
    `EventService:BaseUrl` to load the published events on the first start (the API does not start without it).
+   Optionally, set `VenueService:BaseUrl` to build each event's inventory asynchronously from its pinned venue map
+   (a public endpoint: no token). A worker retries missing maps after service outages; reserve and purchase continue
+   to use local seat snapshots and never call VenueService. The inventory is rebuilt when the map version or the
+   event's priced zones change, but only before sales open; after that, only an event without seats gets one.
+   The snapshot stores VenueService's string seat/zone IDs and the display label.
+   No separate `VenueSeat` table or request-time lookup is used.
 
    **Purchase flow:** everything belongs to the purchase session identified by the `purchaseId` cookie.
    * `POST /purchase` starts the session (`Purchase:SessionDuration`, 10 minutes by default) and sets the cookie.
@@ -71,7 +77,8 @@ booking-service/
    * `POST /startpayment` gets the Payment token; `POST /purchase/pay` (with `Idempotency-Key`) sells every held seat
      and captures the payment. The same key returns the same tickets.
    * `GET /events/{eventId}/tickets` is cached in Redis for 30 s (invalidated on each sale) and hides reserved seats;
-     `GET .../availability` reports `Reserved` for a locked seat.
+     each seat carries its `row`, `zoneId`, `zoneName` and `price` (EventService's unit: thousandths of a USD).
+     `GET .../availability` reports `Reserved` for a locked seat and the same seat fields.
 
    **Payment mock:** Development points `Payment:BaseUrl` to the WireMock container of `docker-compose.yml`
    (`http://localhost:3001/`). It answers `POST /init` and `PATCH /capture`, which Booking calls, and `PATCH /authorize`
@@ -89,6 +96,14 @@ booking-service/
    | | `Void` | `/authorize` answers `429` again and `/capture` answers `409`. |
    | `payment-init` | `Unavailable`, `Timeout` | `/init` answers `503`, or after 15 s. |
    | `payment-capture` | `NotAuthorized`, `Unavailable`, `Timeout` | `/capture` answers `409`, `503`, or after 15 s, whatever the token's state. |
+
+   **VenueService mock:** the generated `venue-api` stubs are checked in with the downloaded contract. The pinned
+   map success response includes multiple zones and seat labels; the `venue-map-failure` scenario can be set to
+   `Unavailable`, `Timeout`, or `NotFound`. Set a state with
+   `PUT http://localhost:3001/__admin/scenarios/{scenario}/state` and `{"state":"<state>"}`; each failure
+   mapping resets its scenario to `Started` after one response. Reset all scenarios with
+   `POST http://localhost:3001/__admin/scenarios/reset`. The success-map and failure scenarios are hand-edited;
+   regenerating these stubs overwrites those edits, so reapply them after generation.
 
    For example, decline → approve → capture: set `Declining`, call `/authorize`, set `Started`, call `/authorize`
    again with a new key, then capture. N declines → `429` → capture `409`: set `Declining`, call `/authorize` N
@@ -145,7 +160,7 @@ deployment manifest.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI and applies EF Core migrations on startup. |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables Swagger UI; every environment but `Testing` applies EF Core migrations on startup. |
 | `PathBase` | unset | Prefix the gateway keeps in front of every route (`/booking` in Shrine). Routes answer with or without it. |
 | `ConnectionStrings__DefaultConnection` | unset | PostgreSQL (Npgsql format). Unset: in-memory store, data is lost on restart. |
 | `ConnectionStrings__Redis` | unset | Redis (seat locks, purchase sessions, idempotency, cache). Unset: in memory, not shared between instances. |
@@ -161,6 +176,7 @@ deployment manifest.
 | `EventLifecycle__Topic` | `events.lifecycle` | EventService's topic. ASCII letters, digits, `.`, `_` and `-` only. |
 | `EventLifecycle__GroupId` | `booking-service` | Consumer group of the topic, as EventService's contract gives it. |
 | `EventLifecycle__RetryDelay` | `00:00:05` | How long the consumer waits before reading again a message the database failed to store, and the first backoff after a broker or EventService failure: it doubles, with jitter, up to 5 minutes, and never ends before EventService's `Retry-After`. Must be positive. |
+| `VenueService__BaseUrl` | unset | Optional VenueService base URL. When set, asynchronously builds each event's local seat inventory from its pinned map after event updates and during periodic scans. Unset: no VenueService client or worker is registered. |
 | `Outbox__PollInterval` | `00:00:01` | How often the relay looks for pending messages. Must be positive. |
 | `Outbox__BatchSize` | `100` | Most messages published in one cycle. Must be positive. |
 | `Outbox__PublishTimeout` | `00:00:05` | How long one publication may take before it is retried in the next cycle. Must be positive. |

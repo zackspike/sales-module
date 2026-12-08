@@ -21,11 +21,21 @@ public class EventSeatConfiguration : IEntityTypeConfiguration<EventSeat>
             .HasForeignKey(e => e.EventId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Lengths of VenueService's map format: ids ^[A-Za-z0-9_-]{1,64}$, label and row up to 32 characters.
         builder.Property(e => e.VenueSeatId)
-            .IsRequired();
+            .IsRequired()
+            .HasMaxLength(64);
 
         builder.Property(e => e.ZoneId)
-            .IsRequired();
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(e => e.Label)
+            .IsRequired()
+            .HasMaxLength(32);
+
+        builder.Property(e => e.Row)
+            .HasMaxLength(32);
 
         builder.Property(e => e.Status)
             .IsRequired()

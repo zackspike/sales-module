@@ -1,5 +1,6 @@
 using BookingService.Application.Purchases;
 using BookingService.Application.Purchases.Commands;
+using BookingService.Application.Tests.EventSeats.Fakes;
 using BookingService.Application.Tests.Purchases.Fakes;
 
 namespace BookingService.Application.Tests.Purchases.Commands;
@@ -116,10 +117,61 @@ public class StartPurchaseHandlerTests
         Assert.Equal(["email", "name"], result.Errors.Keys.Order());
     }
 
+    [Fact]
+    public async Task Unknown_event_is_rejected_without_opening_a_session()
+    {
+        var sessions = new FakePurchaseSessionStore();
+
+        var result = await Handler(sessions, new FakeEventCatalog()).HandleAsync(Command(), CancellationToken.None);
+
+        Assert.Equal(StartPurchaseStatus.EventNotFound, result.Status);
+        Assert.Null(result.Purchase);
+        Assert.Empty(sessions.Sessions);
+    }
+
+    [Fact]
+    public async Task Before_the_sales_window_no_session_is_opened()
+    {
+        var sessions = new FakePurchaseSessionStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddDays(1)));
+
+        var result = await Handler(sessions, catalog).HandleAsync(Command(), CancellationToken.None);
+
+        Assert.Equal(StartPurchaseStatus.SalesNotOpen, result.Status);
+        Assert.Empty(sessions.Sessions);
+    }
+
+    [Fact]
+    public async Task After_the_sales_window_no_session_is_opened()
+    {
+        var sessions = new FakePurchaseSessionStore();
+        var catalog = new FakeEventCatalog().With(FakeEventCatalog.WithSalesWindow(
+            EventId, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddHours(-1)));
+
+        var result = await Handler(sessions, catalog).HandleAsync(Command(), CancellationToken.None);
+
+        Assert.Equal(StartPurchaseStatus.SalesClosed, result.Status);
+        Assert.Empty(sessions.Sessions);
+    }
+
+    [Fact]
+    public async Task Invalid_request_is_rejected_before_looking_up_the_event()
+    {
+        var catalog = new FakeEventCatalog(EventId);
+
+        await Handler(new FakePurchaseSessionStore(), catalog).HandleAsync(Command(""), CancellationToken.None);
+
+        Assert.Empty(catalog.RequestedIds);
+    }
+
     private static StartPurchaseCommand Command(
         string name = "Juan Perez",
         string email = "juan.perez@example.com") => new(EventId, name, email);
 
-    private static StartPurchaseHandler Handler(FakePurchaseSessionStore sessions) =>
-        new(sessions, new PurchaseSessionOptions { SessionDuration = SessionDuration });
+    private static StartPurchaseHandler Handler(FakePurchaseSessionStore sessions, FakeEventCatalog? catalog = null) =>
+        new(
+            sessions,
+            catalog ?? new FakeEventCatalog(EventId),
+            new PurchaseSessionOptions { SessionDuration = SessionDuration });
 }

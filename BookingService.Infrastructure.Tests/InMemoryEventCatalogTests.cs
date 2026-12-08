@@ -22,4 +22,19 @@ public class InMemoryEventCatalogTests
             Guid.NewGuid(),
             CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Known_event_is_found_and_on_sale_now()
+    {
+        var found = await _catalog.FindAsync(InMemoryEventCatalog.DefaultEvent.Id, CancellationToken.None);
+
+        Assert.Equal(InMemoryEventCatalog.DefaultEvent, found);
+        Assert.Equal(EventSalesState.Open, found!.SalesStateAt(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task Unknown_event_is_not_found()
+    {
+        Assert.Null(await _catalog.FindAsync(Guid.NewGuid(), CancellationToken.None));
+    }
 }

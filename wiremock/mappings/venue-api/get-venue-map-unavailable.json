@@ -1,0 +1,19 @@
+{
+  "name": "GET /venues/{id}/map - unavailable once",
+  "priority": 1,
+  "scenarioName": "venue-map-failure",
+  "requiredScenarioState": "Unavailable",
+  "newScenarioState": "Started",
+  "request": {
+    "method": "GET",
+    "urlPathTemplate": "/venues/{id}/map"
+  },
+  "response": {
+    "status": 503,
+    "bodyFileName": "venue-api/get-venue-map-unavailable.json",
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "30"
+    }
+  }
+}

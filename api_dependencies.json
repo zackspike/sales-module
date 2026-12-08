@@ -2,5 +2,9 @@
     {
         "repo": "hjanssena/dsaster-event-management",
         "version": "v0.0.0-alpha"
+    },
+    {
+        "repo": "HectorBarrera13/venues",
+        "version": "v0.4.1"
     }
 ]

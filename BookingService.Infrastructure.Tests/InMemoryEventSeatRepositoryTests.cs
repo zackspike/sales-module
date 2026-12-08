@@ -21,7 +21,7 @@ public class InMemoryEventSeatRepositoryTests
             Assert.Equal(RockFestId, s.EventId);
             Assert.Equal(EventSeatStatus.Available, s.Status);
         });
-        Assert.Single(seats, s => s.VenueSeatId == InMemoryVenueSeatCatalog.DefaultVenueSeats[0].Id);
+        Assert.Single(seats, s => s.VenueSeatId == InMemoryDefaultInventory.DefaultVenueSeats[0].Id);
     }
 
     [Fact]

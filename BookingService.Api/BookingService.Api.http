@@ -18,11 +18,11 @@ Accept: application/json
 GET {{BookingService.Api_HostAddress}}/swagger/v1/swagger.json
 Accept: application/json
 
-### 4. List the seats of the event. Copy a ticketId (eventSeatId) from the response.
+### 4. List the seats of the event, with each seat's row, zone, zoneName and price. Copy a ticketId (eventSeatId) from the response.
 GET {{BookingService.Api_HostAddress}}/events/{{eventId}}/tickets
 Accept: application/json
 
-### 5. Check one seat
+### 5. Check one seat (same row, zoneId, zoneName and price fields)
 GET {{BookingService.Api_HostAddress}}/events/{{eventId}}/tickets/{{ticketId}}/availability
 Accept: application/json
 

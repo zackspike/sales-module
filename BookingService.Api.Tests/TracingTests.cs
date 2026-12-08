@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using BookingService.Application.Abstractions;
+using BookingService.Domain.Events;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -135,6 +136,15 @@ public sealed class TracingTests
     private sealed class ThrowingEventCatalog : IEventCatalog
     {
         public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Catalog unavailable.");
+
+        public Task<BookingService.Domain.Events.Event?> FindAsync(
+            Guid eventId,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Catalog unavailable.");
+
+        public Task<IReadOnlyCollection<BookingService.Domain.Events.Event>> GetAllAsync(
+            CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Catalog unavailable.");
     }
 }
