@@ -24,6 +24,7 @@ public class GetTicketByCodeHandlerTests
         Assert.Equal(seat.Id, ticket.EventSeatId);
         Assert.Equal(EventId, ticket.EventId);
         Assert.Equal("A-1", ticket.SeatNumber);
+        Assert.Equal("A", ticket.Row);
         Assert.Equal("Jane Doe", ticket.HolderName);
         Assert.Equal(code, ticket.TicketCode);
     }

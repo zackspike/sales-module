@@ -35,14 +35,16 @@ public sealed class GetTicketByCodeHandler
         }
 
         var seatNumber = sale.Seat.Label;
+        var row = sale.Seat.Row;
         if (seatNumber is null)
         {
             var venueSeat = await _venueSeatCatalog.GetByIdAsync(sale.Seat.VenueSeatId, cancellationToken)
                 ?? throw new InvalidOperationException(
                     $"Event seat {sale.Seat.Id} references venue seat {sale.Seat.VenueSeatId}, which is not in the catalog.");
             seatNumber = venueSeat.Label;
+            row = venueSeat.Row;
         }
 
-        return IssuedTicket.From(sale, seatNumber);
+        return IssuedTicket.From(sale, seatNumber, row);
     }
 }

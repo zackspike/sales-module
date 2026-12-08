@@ -1,6 +1,7 @@
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.EventSeats.ReadModels;
 using BookingService.Application.Tests.EventSeats.Fakes;
+using BookingService.Domain.Events;
 using BookingService.Domain.EventSeats;
 using BookingService.Domain.Venues;
 
@@ -39,7 +40,47 @@ public class GetEventSeatAvailabilityHandlerTests
         Assert.NotNull(result);
         Assert.Equal(seat.Id, result.EventSeatId);
         Assert.Equal("A-1", result.SeatNumber);
+        Assert.Equal("A", result.Row);
+        Assert.Equal(ZoneId, result.ZoneId);
+        Assert.Equal("General", result.ZoneName);
+        Assert.Equal(50_000, result.Price);
         Assert.Equal(expected, result.Status);
+    }
+
+    [Fact]
+    public async Task Row_is_null_for_a_seat_outside_a_row()
+    {
+        var seat = EventSeat.CreateAvailable(EventId, VenueSeatId, ZoneId, "12", row: null);
+
+        var result = await new GetEventSeatAvailabilityHandler(
+            new FakeEventSeatRepository(seat),
+            new FakeEventCatalog(EventId),
+            new FakeEventSeatLockStore(),
+            new FakeVenueSeatCatalog())
+            .HandleAsync(new(EventId, seat.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal("12", result.SeatNumber);
+        Assert.Null(result.Row);
+    }
+
+    [Fact]
+    public async Task Seat_without_a_matching_event_zone_has_no_zone_name_or_price()
+    {
+        var seat = Seat();
+        var catalog = new FakeEventCatalog(EventId).With(
+            FakeEventCatalog.OnSale(EventId, DateTime.UtcNow) with
+            {
+                Zones = [new EventZone("another-zone", "Other", 99_900)]
+            });
+
+        var result = await Handler(seat, new FakeEventSeatLockStore(), catalog)
+            .HandleAsync(new(EventId, seat.Id), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(ZoneId, result.ZoneId);
+        Assert.Null(result.ZoneName);
+        Assert.Null(result.Price);
     }
 
     [Fact]
@@ -76,10 +117,11 @@ public class GetEventSeatAvailabilityHandlerTests
 
     private static GetEventSeatAvailabilityHandler Handler(
         EventSeat seat,
-        FakeEventSeatLockStore locks) =>
+        FakeEventSeatLockStore locks,
+        FakeEventCatalog? catalog = null) =>
         new(
             new FakeEventSeatRepository(seat),
-            new FakeEventCatalog(EventId),
+            catalog ?? new FakeEventCatalog(EventId),
             locks,
             new FakeVenueSeatCatalog(new VenueSeat(VenueSeatId, ZoneId, "A-1", "A")));
 }

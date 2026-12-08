@@ -13,5 +13,6 @@ internal static class RedisKeys
 
     public static RedisKey Idempotency(Guid idempotencyKey) => $"booking:idempotency:{idempotencyKey}";
 
-    public static RedisKey EventSeats(Guid eventId) => $"booking:event:{eventId}:seats";
+    // Versioned: the payload gained row, zoneId, zoneName and price, so a pre-v2 copy must not be read.
+    public static RedisKey EventSeats(Guid eventId) => $"booking:event:{eventId}:seats:v2";
 }

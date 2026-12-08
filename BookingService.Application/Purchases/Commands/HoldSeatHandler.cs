@@ -90,7 +90,7 @@ public sealed class HoldSeatHandler
         }
 
         // Resolved before locking, so a seat with broken venue data is never left held.
-        var seatNumber = await SeatNumberOfAsync(eventSeat, cancellationToken);
+        var (seatNumber, row) = await SeatOfAsync(eventSeat, cancellationToken);
 
         try
         {
@@ -148,7 +148,7 @@ public sealed class HoldSeatHandler
             return HoldSeatResult.Failed(HoldSeatStatus.SessionConflict);
         }
 
-        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, purchase.ExpiresAtUtc));
+        return HoldSeatResult.Held(new HeldEventSeat(current.Id, current.EventId, seatNumber, row, purchase.ExpiresAtUtc));
     }
 
     /// <summary>
@@ -167,15 +167,22 @@ public sealed class HoldSeatHandler
         return HoldSeatResult.Failed(status);
     }
 
-    private async Task<string> SeatNumberOfAsync(EventSeat eventSeat, CancellationToken cancellationToken)
+    /// <summary>
+    /// The held seat's label and row. Seats built from the map carry both; seats saved before the venue
+    /// identifiers became strings carry neither, so both come from the venue catalog.
+    /// </summary>
+    private async Task<(string SeatNumber, string? Row)> SeatOfAsync(
+        EventSeat eventSeat,
+        CancellationToken cancellationToken)
     {
         if (eventSeat.Label is { } label)
         {
-            return label;
+            return (label, eventSeat.Row);
         }
 
-        return (await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken))?.Label
+        var venueSeat = await _venueSeatCatalog.GetByIdAsync(eventSeat.VenueSeatId, cancellationToken)
             ?? throw new InvalidOperationException(
                 $"Event seat {eventSeat.Id} references venue seat {eventSeat.VenueSeatId}, which is not in the catalog.");
+        return (venueSeat.Label, venueSeat.Row);
     }
 }
