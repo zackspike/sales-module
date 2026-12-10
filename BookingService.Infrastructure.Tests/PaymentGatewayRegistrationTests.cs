@@ -36,7 +36,7 @@ public class PaymentGatewayRegistrationTests
 
         using var provider = services.BuildServiceProvider();
         var result = await provider.GetRequiredService<IPaymentGateway>()
-            .InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], CancellationToken.None);
+            .InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 5_100_000, CancellationToken.None);
 
         Assert.Equal(PaymentCallStatus.Succeeded, result.Status);
         Assert.Equal(expectedInitUrl, requested);

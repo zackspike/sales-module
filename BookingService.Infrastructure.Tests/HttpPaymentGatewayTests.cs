@@ -25,7 +25,7 @@ public class HttpPaymentGatewayTests
     {
         var payment = new FakePayment(_ => Json(HttpStatusCode.OK, """{ "token": "pay_tok_1" }"""));
 
-        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Succeeded, "pay_tok_1"), result);
         var request = Assert.Single(payment.Requests);
@@ -35,6 +35,22 @@ public class HttpPaymentGatewayTests
         Assert.Equal(_purchaseId.ToString(), body.RootElement.GetProperty("purchaseId").GetString());
         Assert.Equal("2026-11-16T08:10:00Z", body.RootElement.GetProperty("expiresAt").GetString());
         Assert.Equal(_eventSeatId.ToString(), body.RootElement.GetProperty("eventSeatIds")[0].GetString());
+        Assert.Equal(510_000, body.RootElement.GetProperty("amount").GetInt64()); // $5,100.00 in cents
+        Assert.Equal("USD", body.RootElement.GetProperty("currency").GetString());
+    }
+
+    [Theory]
+    [InlineData(65_500, 6_550)] // $65.50
+    [InlineData(65_505, 6_551)] // half a cent rounds away from zero
+    [InlineData(65_504, 6_550)]
+    public async Task Init_sends_the_amount_in_whole_cents(long thousandths, long cents)
+    {
+        var payment = new FakePayment(_ => Json(HttpStatusCode.OK, """{ "token": "pay_tok_1" }"""));
+
+        await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], thousandths, CancellationToken.None);
+
+        using var body = JsonDocument.Parse(Assert.Single(payment.Requests).Body);
+        Assert.Equal(cents, body.RootElement.GetProperty("amount").GetInt64());
     }
 
     [Fact]
@@ -43,7 +59,7 @@ public class HttpPaymentGatewayTests
         var payment = new FakePayment(_ => Json(HttpStatusCode.OK, """{ "token": "pay_tok_1" }"""));
         var unspecified = DateTime.SpecifyKind(_expiresAtUtc, DateTimeKind.Unspecified);
 
-        await Gateway(payment).InitAsync(_purchaseId, unspecified, [_eventSeatId], CancellationToken.None);
+        await Gateway(payment).InitAsync(_purchaseId, unspecified, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         using var body = JsonDocument.Parse(Assert.Single(payment.Requests).Body);
         Assert.Equal("2026-11-16T08:10:00Z", body.RootElement.GetProperty("expiresAt").GetString());
@@ -54,7 +70,7 @@ public class HttpPaymentGatewayTests
     {
         var payment = new FakePayment(_ => Json(HttpStatusCode.Created, """{ "token": "pay_tok_1" }"""));
 
-        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(PaymentCallStatus.Succeeded, result.Status);
     }
@@ -69,7 +85,7 @@ public class HttpPaymentGatewayTests
     {
         var payment = new FakePayment(_ => Json(HttpStatusCode.OK, body));
 
-        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Unavailable, null), result);
     }
@@ -83,7 +99,7 @@ public class HttpPaymentGatewayTests
     {
         var payment = new FakePayment(_ => Json(status, """{ "token": "pay_tok_1" }"""));
 
-        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Unavailable, null), result);
         Assert.Single(payment.Requests);
@@ -94,7 +110,7 @@ public class HttpPaymentGatewayTests
     {
         var payment = new FakePayment(HttpResponseMessage (_) => throw new HttpRequestException("Connection refused"));
 
-        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+        var result = await Gateway(payment).InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Unavailable, null), result);
     }
@@ -105,7 +121,7 @@ public class HttpPaymentGatewayTests
         var payment = FakePayment.NeverAnswers();
 
         var result = await Gateway(payment, initTimeout: ShortTimeout)
-            .InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], CancellationToken.None);
+            .InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.TimedOut, null), result);
     }
@@ -117,7 +133,7 @@ public class HttpPaymentGatewayTests
         using var caller = new CancellationTokenSource(ShortTimeout);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Gateway(payment, initTimeout: TimeSpan.FromMinutes(1))
-            .InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], caller.Token));
+            .InitAsync(_purchaseId, _expiresAtUtc, [_eventSeatId], 5_100_000, caller.Token));
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using BookingService.Domain.EventSeats;
+
 namespace BookingService.Domain.Events;
 
 /// <summary>
@@ -41,4 +43,32 @@ public sealed record Event(
     /// </summary>
     public EventZone? ZoneOf(string venueZoneId) =>
         Zones.FirstOrDefault(zone => string.Equals(zone.VenueZoneId, venueZoneId, StringComparison.Ordinal));
+
+    /// <summary>
+    /// What a purchase of <paramref name="seats"/> costs: the sum of their zones' prices, in thousandths of a US
+    /// dollar like <see cref="EventZone.Price"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A seat belongs to another event or to a zone without a price: the inventory only holds priced zones, so
+    /// Booking's own data is inconsistent and the purchase cannot be charged.
+    /// </exception>
+    public long TotalPriceOf(IEnumerable<EventSeat> seats)
+    {
+        ArgumentNullException.ThrowIfNull(seats);
+
+        long total = 0;
+        foreach (var seat in seats)
+        {
+            if (seat.EventId != Id)
+            {
+                throw new InvalidOperationException($"Event seat {seat.Id} does not belong to event {Id}.");
+            }
+
+            var zone = ZoneOf(seat.ZoneId)
+                ?? throw new InvalidOperationException($"Event seat {seat.Id} is in zone {seat.ZoneId}, which event {Id} does not price.");
+            total = checked(total + zone.Price);
+        }
+
+        return total;
+    }
 }

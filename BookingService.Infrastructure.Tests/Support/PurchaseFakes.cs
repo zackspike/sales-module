@@ -70,6 +70,7 @@ public sealed class StubPaymentGateway : IPaymentGateway
         Guid purchaseId,
         DateTime expiresAtUtc,
         IReadOnlyList<Guid> eventSeatIds,
+        long amount,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException("\"Pagar\" never calls /init.");
 

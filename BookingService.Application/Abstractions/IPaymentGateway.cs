@@ -11,11 +11,14 @@ public interface IPaymentGateway
     /// Asks Payment for the payment token of <paramref name="purchaseId"/>. Idempotent per purchase and seats:
     /// while the token is not <c>VOID</c> and the seats did not change, Payment returns the same token; otherwise
     /// it cancels the previous one and issues a new one with the same <paramref name="expiresAtUtc"/>.
+    /// <paramref name="amount"/> is what the fan pays for those seats, in thousandths of a US dollar (Booking's
+    /// unit, the same as EventService's); the gateway converts it to Payment's.
     /// </summary>
     Task<PaymentInitResult> InitAsync(
         Guid purchaseId,
         DateTime expiresAtUtc,
         IReadOnlyList<Guid> eventSeatIds,
+        long amount,
         CancellationToken cancellationToken);
 
     /// <summary>

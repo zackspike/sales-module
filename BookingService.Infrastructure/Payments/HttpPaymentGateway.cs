@@ -27,6 +27,9 @@ public sealed class HttpPaymentGateway : IPaymentGateway
     private const string InitPath = "init";
     private const string CapturePath = "capture";
 
+    // ISO 4217. Prices come from EventService in US dollars (its ADR-005), and so are charged.
+    private const string Currency = "USD";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _http;
@@ -54,9 +57,10 @@ public sealed class HttpPaymentGateway : IPaymentGateway
         Guid purchaseId,
         DateTime expiresAtUtc,
         IReadOnlyList<Guid> eventSeatIds,
+        long amount,
         CancellationToken cancellationToken)
     {
-        var request = new InitRequest(purchaseId, AsUtc(expiresAtUtc), eventSeatIds);
+        var request = new InitRequest(purchaseId, AsUtc(expiresAtUtc), eventSeatIds, ToCents(amount), Currency);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_clientOptions.InitTimeout);
@@ -171,7 +175,20 @@ public sealed class HttpPaymentGateway : IPaymentGateway
         ? value.ToUniversalTime()
         : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
-    private sealed record InitRequest(Guid PurchaseId, DateTime ExpiresAt, IReadOnlyList<Guid> EventSeatIds);
+    /// <summary>
+    /// Payment takes an integer of cents ($1,500.00 is <c>150000</c>); Booking's prices are thousandths of a dollar.
+    /// A total with a fraction of a cent (EventService allows prices like <c>65505</c>) is rounded to the nearest
+    /// cent, half away from zero.
+    /// </summary>
+    private static long ToCents(long thousandths) =>
+        (long)Math.Round(thousandths / 10m, MidpointRounding.AwayFromZero);
+
+    private sealed record InitRequest(
+        Guid PurchaseId,
+        DateTime ExpiresAt,
+        IReadOnlyList<Guid> EventSeatIds,
+        long Amount,
+        string Currency);
 
     private sealed record InitResponse(string? Token);
 
