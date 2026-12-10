@@ -1,5 +1,7 @@
 using BookingService.Application.Abstractions;
 using BookingService.Application.Purchases.ReadModels;
+using BookingService.Domain.EventSeats;
+using BookingService.Domain.Purchases;
 
 namespace BookingService.Application.Purchases.Commands;
 
@@ -12,22 +14,31 @@ namespace BookingService.Application.Purchases.Commands;
 /// the same token while it is still valid and a new one when it is <c>VOID</c> or the seats changed
 /// (decisions 2 and 3).
 /// </para>
+/// <para>
+/// The amount is the total of every seat the purchase holds, priced by the event's zones.
+/// </para>
 /// </summary>
 public sealed class StartPaymentHandler
 {
     private readonly IPurchaseSessionStore _sessions;
     private readonly IEventSeatLockStore _eventSeatLocks;
+    private readonly IEventCatalog _eventCatalog;
+    private readonly IEventSeatRepository _eventSeats;
     private readonly IPaymentGateway _payment;
     private readonly PaymentOptions _options;
 
     public StartPaymentHandler(
         IPurchaseSessionStore sessions,
         IEventSeatLockStore eventSeatLocks,
+        IEventCatalog eventCatalog,
+        IEventSeatRepository eventSeats,
         IPaymentGateway payment,
         PaymentOptions options)
     {
         _sessions = sessions;
         _eventSeatLocks = eventSeatLocks;
+        _eventCatalog = eventCatalog;
+        _eventSeats = eventSeats;
         _payment = payment;
         _options = options;
     }
@@ -67,10 +78,12 @@ public sealed class StartPaymentHandler
             return StartPaymentResult.Failed(StartPaymentStatus.NoSeatsHeld);
         }
 
+        var amount = await TotalPriceAsync(purchase, cancellationToken);
         var init = await _payment.InitAsync(
             purchase.Id,
             purchase.ExpiresAtUtc,
             purchase.HeldEventSeatIds,
+            amount,
             cancellationToken);
 
         switch (init.Status)
@@ -85,5 +98,24 @@ public sealed class StartPaymentHandler
                 // Down, an invalid answer, or a success without a token: nothing usable came back.
                 return StartPaymentResult.Failed(StartPaymentStatus.PaymentUnavailable);
         }
+    }
+
+    /// <summary>
+    /// A purchase only holds seats of its own event that exist and are priced, so a missing event or seat is an
+    /// inconsistency of Booking's data (500), not something the fan can fix.
+    /// </summary>
+    private async Task<long> TotalPriceAsync(PurchaseSession purchase, CancellationToken cancellationToken)
+    {
+        var @event = await _eventCatalog.FindAsync(purchase.EventId, cancellationToken)
+            ?? throw new InvalidOperationException($"Purchase {purchase.Id} holds seats of event {purchase.EventId}, which Booking does not know.");
+
+        var seats = new List<EventSeat>(purchase.HeldEventSeatIds.Count);
+        foreach (var eventSeatId in purchase.HeldEventSeatIds)
+        {
+            seats.Add(await _eventSeats.GetByIdAsync(purchase.EventId, eventSeatId, cancellationToken)
+                ?? throw new InvalidOperationException($"Purchase {purchase.Id} holds event seat {eventSeatId}, which event {purchase.EventId} does not have."));
+        }
+
+        return @event.TotalPriceOf(seats);
     }
 }

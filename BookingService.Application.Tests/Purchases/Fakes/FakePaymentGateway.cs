@@ -18,6 +18,8 @@ public sealed class FakePaymentGateway : IPaymentGateway
 
     public IReadOnlyList<Guid> LastInitEventSeatIds { get; private set; } = [];
 
+    public long? LastInitAmount { get; private set; }
+
     public string? LastCapturedToken { get; private set; }
 
     public CancellationToken LastCaptureCancellationToken { get; private set; }
@@ -29,9 +31,11 @@ public sealed class FakePaymentGateway : IPaymentGateway
         Guid purchaseId,
         DateTime expiresAtUtc,
         IReadOnlyList<Guid> eventSeatIds,
+        long amount,
         CancellationToken cancellationToken)
     {
         InitCalls++;
+        LastInitAmount = amount;
         LastInitPurchaseId = purchaseId;
         LastInitExpiresAtUtc = expiresAtUtc;
         LastInitEventSeatIds = eventSeatIds.ToArray();
