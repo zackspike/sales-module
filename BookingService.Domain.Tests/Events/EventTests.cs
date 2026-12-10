@@ -1,4 +1,5 @@
 using BookingService.Domain.Events;
+using BookingService.Domain.EventSeats;
 
 namespace BookingService.Domain.Tests.Events;
 
@@ -62,4 +63,39 @@ public class EventTests
     {
         Assert.Null(OnSaleInDecember.ZoneOf(venueZoneId));
     }
+
+    [Fact]
+    public void The_total_price_of_seats_is_the_sum_of_their_zone_prices()
+    {
+        var @event = OnSaleInDecember with
+        {
+            Zones = [new EventZone("zone-a", "General", 50_000), new EventZone("zone-vip", "VIP", 5_000_000)]
+        };
+
+        var total = @event.TotalPriceOf(
+        [
+            Seat(@event.Id, "zone-a", "1"),
+            Seat(@event.Id, "zone-a", "2"),
+            Seat(@event.Id, "zone-vip", "3")
+        ]);
+
+        Assert.Equal(5_100_000, total);
+    }
+
+    [Fact]
+    public void A_seat_of_an_unpriced_zone_cannot_be_charged()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            OnSaleInDecember.TotalPriceOf([Seat(OnSaleInDecember.Id, "zone-b", "1")]));
+    }
+
+    [Fact]
+    public void A_seat_of_another_event_cannot_be_charged()
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            OnSaleInDecember.TotalPriceOf([Seat(Guid.NewGuid(), "zone-a", "1")]));
+    }
+
+    private static EventSeat Seat(Guid eventId, string zoneId, string label) =>
+        EventSeat.CreateAvailable(eventId, $"seat-{label}", zoneId, label);
 }
