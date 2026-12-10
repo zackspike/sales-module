@@ -88,8 +88,8 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
         var purchaseId = Guid.NewGuid();
         var gateway = Gateway();
 
-        var first = await gateway.InitAsync(purchaseId, DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], CancellationToken.None);
-        var second = await gateway.InitAsync(purchaseId, DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], CancellationToken.None);
+        var first = await gateway.InitAsync(purchaseId, DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 5_100_000, CancellationToken.None);
+        var second = await gateway.InitAsync(purchaseId, DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Succeeded, $"pay_tok_{purchaseId}"), first);
         Assert.Equal(first, second);
@@ -98,7 +98,15 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
     [Fact]
     public async Task Init_without_seats_does_not_match_the_contract()
     {
-        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [], CancellationToken.None);
+        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [], 5_100_000, CancellationToken.None);
+
+        Assert.Equal(PaymentCallStatus.Unavailable, result.Status);
+    }
+
+    [Fact]
+    public async Task Init_without_an_amount_does_not_match_the_contract()
+    {
+        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 0, CancellationToken.None);
 
         Assert.Equal(PaymentCallStatus.Unavailable, result.Status);
     }
@@ -108,7 +116,7 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
     {
         await SetStateAsync("payment-init", "Unavailable");
 
-        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], CancellationToken.None);
+        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.Unavailable, null), result);
     }
@@ -118,7 +126,7 @@ public class WireMockPaymentGatewayTests : IClassFixture<PaymentMockFixture>, IA
     {
         await SetStateAsync("payment-init", "Timeout");
 
-        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], CancellationToken.None);
+        var result = await Gateway().InitAsync(Guid.NewGuid(), DateTime.UtcNow.AddMinutes(10), [Guid.NewGuid()], 5_100_000, CancellationToken.None);
 
         Assert.Equal(new PaymentInitResult(PaymentCallStatus.TimedOut, null), result);
     }

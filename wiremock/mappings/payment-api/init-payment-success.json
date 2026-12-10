@@ -23,6 +23,15 @@
       },
       {
         "matchesJsonPath": "$.eventSeatIds[0]"
+      },
+      {
+        "matchesJsonPath": "$[?(@.amount > 0)]"
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.currency",
+          "equalTo": "USD"
+        }
       }
     ]
   },
