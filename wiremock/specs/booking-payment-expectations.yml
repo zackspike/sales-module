@@ -31,6 +31,8 @@ paths:
               expiresAt: '2026-11-16T08:10:00Z'
               eventSeatIds:
               - 9b1c2d3e-4f50-4a6b-8c7d-8e9f0a1b2c3d
+              amount: 150000
+              currency: USD
       responses:
         '200':
           description: Token issued (or the same one, on a repeated call).
@@ -143,6 +145,8 @@ components:
       - purchaseId
       - expiresAt
       - eventSeatIds
+      - amount
+      - currency
       properties:
         purchaseId:
           type: string
@@ -157,6 +161,18 @@ components:
           items:
             type: string
             format: uuid
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Total of every seat the purchase holds, as an integer of cents (two implied decimals: $1,500.00 is
+            150000), as Payment confirmed on 2026-12-10.
+        currency:
+          type: string
+          enum:
+          - USD
+          description: ISO 4217 code. Always USD, the currency of EventService's prices.
     InitResponse:
       type: object
       required:
