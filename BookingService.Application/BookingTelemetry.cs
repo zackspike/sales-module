@@ -37,6 +37,9 @@ public static class BookingTelemetry
     internal static readonly Counter<long> Purchases = Meter.CreateCounter<long>(
         "booking.purchases", description: "Purchase confirmations (capture and sale), by ConfirmPurchaseStatus.");
 
+    internal static readonly Counter<long> PurchaseReads = Meter.CreateCounter<long>(
+        "booking.purchase.reads", description: "Purchase session reads (GET /purchase), by GetPurchaseStatus.");
+
     internal static readonly Counter<long> PostCommitStoreFailures = Meter.CreateCounter<long>(
         "booking.purchase.store_failures",
         description: "Stores that could not be updated after a committed sale, by store.");
