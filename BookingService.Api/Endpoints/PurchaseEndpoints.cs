@@ -3,12 +3,13 @@ using BookingService.Api.Contracts;
 using BookingService.Api.Middleware;
 using BookingService.Api.RateLimiting;
 using BookingService.Application.Purchases.Commands;
+using BookingService.Application.Purchases.Queries;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BookingService.Api.Endpoints;
 
 /// <summary>
-/// HTTP surface of the purchase session: start it, start the payment and pay. Each endpoint only
+/// HTTP surface of the purchase session: start it, read it, start the payment and pay. Each endpoint only
 /// binds input, calls its handler and maps the outcome to a status code. The purchase comes from the
 /// purchase cookie, never from the route or the body.
 /// </summary>
@@ -27,6 +28,15 @@ public static class PurchaseEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
             .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests)
+            .Produces<ErrorResponse>(StatusCodes.Status500InternalServerError);
+
+        app.MapGet("/purchase", GetPurchase)
+            .WithTags("Purchase")
+            .WithName("GetPurchase")
+            .WithSummary("Get the purchase")
+            .WithDescription("Returns the caller's purchase (from the purchase cookie): its event, when it expires and the seats it holds, so the front can resume it after a reload. It carries no payment token, name or email; call POST /startpayment again for the token.")
+            .Produces<PurchaseResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status500InternalServerError);
 
         app.MapPost("/startpayment", StartPayment)
@@ -96,6 +106,32 @@ public static class PurchaseEndpoints
             StartPurchaseStatus.SalesNotOpen => ApiErrors.SalesNotOpen(),
             StartPurchaseStatus.SalesClosed => ApiErrors.SalesClosed(),
             _ => throw new UnreachableException($"Unhandled start purchase status '{result.Status}'.")
+        };
+    }
+
+    /// <summary>
+    /// Returns the caller's live purchase, to resume it after a reload.
+    /// </summary>
+    /// <param name="httpRequest">Carries the purchase cookie.</param>
+    /// <param name="handler">Application query handler.</param>
+    /// <param name="cancellationToken">Token cancelled when the HTTP request is aborted.</param>
+    /// <response code="200">The purchase, its deadline and the event seat ids it holds.</response>
+    /// <response code="401">SESSION_EXPIRED: no cookie, an invalid cookie or the session expired.</response>
+    /// <response code="500">Unhandled server error captured by global exception middleware.</response>
+    private static async Task<IResult> GetPurchase(
+        HttpRequest httpRequest,
+        [FromServices] GetPurchaseHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(
+            new GetPurchaseQuery(PurchaseCookie.ReadPurchaseId(httpRequest)),
+            cancellationToken);
+
+        return result.Status switch
+        {
+            GetPurchaseStatus.Found => Results.Ok(PurchaseResponse.From(result.Purchase!)),
+            GetPurchaseStatus.SessionExpired => ApiErrors.SessionExpired(),
+            _ => throw new UnreachableException($"Unhandled get purchase status '{result.Status}'.")
         };
     }
 
