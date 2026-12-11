@@ -2,6 +2,7 @@ using BookingService.Application.EventSeats.Commands;
 using BookingService.Application.EventSeats.Queries;
 using BookingService.Application.Purchases;
 using BookingService.Application.Purchases.Commands;
+using BookingService.Application.Purchases.Queries;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BookingService.Application;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<ReleaseHeldSeatHandler>();
         services.AddScoped<StartPaymentHandler>();
         services.AddScoped<ConfirmPurchaseHandler>();
+        services.AddScoped<GetPurchaseHandler>();
         services.AddScoped<GetEventSeatsHandler>();
         services.AddScoped<GetEventSeatAvailabilityHandler>();
         services.AddScoped<GetTicketByCodeHandler>();

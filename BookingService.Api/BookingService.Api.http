@@ -36,6 +36,11 @@ Content-Type: application/json
   "email": "jane.doe@example.com"
 }
 
+### 6b. Get the purchase (e.g. after a reload) -> 200 { purchaseId, eventId, expiresAt, heldSeatIds }. Without cookie or expired session -> 401 SESSION_EXPIRED.
+GET {{BookingService.Api_HostAddress}}/purchase
+Cookie: purchaseId={{purchaseId}}
+Accept: application/json
+
 ### 7. Hold a seat (no body; the purchase comes from the cookie). Without cookie or expired session -> 401 SESSION_EXPIRED.
 POST {{BookingService.Api_HostAddress}}/events/{{eventId}}/tickets/{{ticketId}}/reserve
 Cookie: purchaseId={{purchaseId}}
